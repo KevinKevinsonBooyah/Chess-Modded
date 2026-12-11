@@ -1,38 +1,136 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f4ef">
-<title>CHESS MODDED — Game Room</title>
-<meta name="description" content="Play classic chess against a bot or open a private room for a friend.">
-<link rel="icon" href="assets/mark.svg"><link rel="stylesheet" href="style.css">
-</head>
-<body>
-<header class="top"><div class="bar wrap">
-<button id="home" class="brand" aria-label="Chess Modded home"><img src="assets/mark.svg" alt="">Chess<span>Modded</span></button>
-<nav aria-label="Main navigation"><button id="navPlay" class="navsel">Game room</button><button id="guide">How to play</button></nav>
-<button id="audio" class="sound" aria-pressed="false" title="Toggle game sound"></button>
-</div></header>
-<main class="wrap">
-<section id="lobby">
-<div class="hero">
-<div class="heroGrid" aria-hidden="true"></div>
-<div class="heroArt" aria-hidden="true"><div class="orbit"></div><img src="assets/knight.webp" alt=""></div>
-<div class="heroCopy"><div class="kicker"><b></b> THE GAME ROOM</div><h1>CHESS<br><em>MODDED</em><i>.</i></h1>
-<p>The classic board, with room to experiment.<br>Challenge a bot or bring a friend.</p>
-<div class="actions"><button class="primary" id="botQuick"><i data-icon="bot"></i>Play vs bot</button><button class="ghost" id="roomQuick"><i data-icon="users"></i>Play a friend</button></div></div>
-<span class="registration reg1" aria-hidden="true">+</span><span class="registration reg2" aria-hidden="true">+</span>
-</div>
-<section class="modeSection" aria-labelledby="modesTitle"><div class="sectionTitle"><h2 id="modesTitle">Game modes<span>.</span></h2><span class="count">01 / 03 PLAYABLE</span></div>
-<div class="cards">
-<button class="card ready" id="regular"><span class="cardTop"><span class="tile coral"><i data-icon="rook"></i></span><span class="tag live"><b></b>Playable</span></span><strong>Chess Regular</strong><span class="desc">Classic rules on the 8×8 board.</span><span class="cardArrow" aria-hidden="true">↗</span></button>
-<article class="card"><div class="cardTop"><span class="tile lilac"><i data-icon="infinity"></i></span><span class="tag"><i data-icon="lock"></i>Coming soon</span></div><h3>Chess Infinite</h3><p class="desc">A board that extends in every direction.</p></article>
-<article class="card"><div class="cardTop"><span class="tile sage"><i data-icon="workshop"></i></span><span class="tag"><i data-icon="lock"></i>Coming soon</span></div><h3>Chess Workshop</h3><p class="desc">Build pieces with moves of your own.</p></article>
-</div></section></section>
-<section id="game" hidden><div class="gameTitle"><button id="leave" class="textBtn">← Game room</button><h1>Chess Regular<span>.</span></h1></div><div class="gameLayout">
-<div class="boardWrap"><div class="player" id="farPlayer"></div><div id="board" aria-label="Chessboard"></div><div class="player" id="nearPlayer"></div></div>
-<aside class="match"><div class="kicker dark"><b></b> MATCH DETAILS</div><h2 id="status" aria-live="polite"></h2><p id="matchType"></p><div class="historyLabel">Move history</div><div id="history"></div><div class="matchBtns"><button class="secondary" id="flip">Flip board</button><button class="secondary" id="endGame">Resign</button><button class="primary full" id="again" hidden>Play again</button></div></aside></div></section>
-</main>
-<footer class="wrap"><span class="checker" aria-hidden="true"></span><span>Chess Modded</span><span class="footRight">v1.0</span><a href="https://github.com/KevinKevinsonBooyah/Chess-Modded" target="_blank" rel="noopener">GitHub ↗</a></footer>
-<dialog id="dialog"><div id="modal"></div><button id="close" class="close" aria-label="Close dialog">×</button></dialog>
-<script src="vendor/peerjs.min.js" defer></script><script src="app.js" type="module"></script>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f6f4ef" />
+    <title>CHESS MODDED — Game Room</title>
+    <meta
+      name="description"
+      content="Play classic chess against a bot or open a private room for a friend."
+    />
+    <link rel="icon" href="assets/mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="bar wrap">
+        <button id="home" class="brand" aria-label="Chess Modded home">
+          <img src="assets/mark.svg" alt="" />Chess<span>Modded</span>
+        </button>
+        <nav aria-label="Main navigation">
+          <button id="navPlay" class="navsel">Game room</button
+          ><button id="guide">How to play</button>
+        </nav>
+        <button
+          id="audio"
+          class="sound"
+          aria-pressed="false"
+          title="Toggle game sound"
+        ></button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="lobby">
+        <div class="hero">
+          <div class="heroGrid" aria-hidden="true"></div>
+          <div class="heroArt" aria-hidden="true">
+            <div class="orbit"></div>
+            <img src="assets/knight.webp" alt="" />
+          </div>
+          <div class="heroCopy">
+            <div class="kicker"><b></b> THE GAME ROOM</div>
+            <h1>CHESS<br /><em>MODDED</em><i>.</i></h1>
+            <p>
+              The classic board, with room to experiment.<br />Challenge a bot
+              or bring a friend.
+            </p>
+            <div class="actions">
+              <button class="primary" id="botQuick">
+                <i data-icon="bot"></i>Play vs bot</button
+              ><button class="ghost" id="roomQuick">
+                <i data-icon="users"></i>Play a friend
+              </button>
+            </div>
+          </div>
+          <span class="registration reg1" aria-hidden="true">+</span
+          ><span class="registration reg2" aria-hidden="true">+</span>
+        </div>
+        <section class="modeSection" aria-labelledby="modesTitle">
+          <div class="sectionTitle">
+            <h2 id="modesTitle">Game modes<span>.</span></h2>
+            <span class="count">01 / 03 PLAYABLE</span>
+          </div>
+          <div class="cards">
+            <button class="card ready" id="regular">
+              <span class="cardTop"
+                ><span class="tile coral"><i data-icon="rook"></i></span
+                ><span class="tag live"><b></b>Playable</span></span
+              ><strong>Chess Regular</strong
+              ><span class="desc">Classic rules on the 8×8 board.</span
+              ><span class="cardArrow" aria-hidden="true">↗︎</span>
+            </button>
+            <article class="card">
+              <div class="cardTop">
+                <span class="tile lilac"><i data-icon="infinity"></i></span
+                ><span class="tag"><i data-icon="lock"></i>Coming soon</span>
+              </div>
+              <h3>Chess Infinite</h3>
+              <p class="desc">A board that extends in every direction.</p>
+            </article>
+            <article class="card">
+              <div class="cardTop">
+                <span class="tile sage"><i data-icon="workshop"></i></span
+                ><span class="tag"><i data-icon="lock"></i>Coming soon</span>
+              </div>
+              <h3>Chess Workshop</h3>
+              <p class="desc">Build pieces with moves of your own.</p>
+            </article>
+          </div>
+        </section>
+      </section>
+      <section id="game" hidden>
+        <div class="gameTitle">
+          <button id="leave" class="textBtn">← Game room</button>
+          <h1>Chess Regular<span>.</span></h1>
+        </div>
+        <div class="gameLayout">
+          <div class="boardWrap">
+            <div class="player" id="farPlayer"></div>
+            <div id="board" aria-label="Chessboard"></div>
+            <div class="player" id="nearPlayer"></div>
+          </div>
+          <aside class="match">
+            <div class="kicker dark"><b></b> MATCH DETAILS</div>
+            <h2 id="status" aria-live="polite"></h2>
+            <p id="matchType"></p>
+            <div class="historyLabel">Move history</div>
+            <div id="history"></div>
+            <div class="matchBtns">
+              <button class="secondary" id="flip">Flip board</button
+              ><button class="secondary" id="endGame">Resign</button
+              ><button class="primary full" id="again" hidden>
+                Play again
+              </button>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <span class="checker" aria-hidden="true"></span><span>Chess Modded</span
+      ><span class="footRight">v1.0</span
+      ><a
+        href="https://github.com/KevinKevinsonBooyah/Chess-Modded"
+        target="_blank"
+        rel="noopener"
+        >GitHub ↗︎</a
+      >
+    </footer>
+    <dialog id="dialog">
+      <div id="modal"></div>
+      <button id="close" class="close" aria-label="Close dialog">×</button>
+    </dialog>
+    <script src="app.js" type="module"></script>
+  </body>
+</html>
