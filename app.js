@@ -2,6 +2,9 @@ import { Chess } from "./vendor/chess.js";
 import { icon } from "./icons.js";
 import { makeCode, validCode, openRoom } from "./rooms.js";
 
+import { playEffect } from "./sound.js";
+import { boardAnnotations } from "./annotations.js";
+
 const $ = (id) => document.getElementById(id);
 const lobby = $("lobby"),
   gameScreen = $("game"),
@@ -28,6 +31,9 @@ let chess,
   selected = null,
   awaitingCommit = false,
   history = [],
+  positions = [],
+  reviewPly = null,
+  premove = null,
   result = "";
 let level = "Medium",
   choice = "White",
@@ -37,10 +43,9 @@ let level = "Medium",
   host = false,
   waiting = false;
 let modalKind = "",
-  sounds = false,
-  audio;
+  sounds = true;
 try {
-  sounds = localStorage.getItem("cm-sound") === "on";
+  sounds = localStorage.getItem("cm-sound") !== "off";
 } catch {}
 document
   .querySelectorAll("[data-icon]")
@@ -54,25 +59,16 @@ function soundUI() {
   $("audio").setAttribute("aria-pressed", String(sounds));
   $("audio").setAttribute("aria-label", "Sound " + (sounds ? "on" : "off"));
 }
-function chime(capture = false) {
-  if (!sounds) return;
-  try {
-    audio ??= new AudioContext();
-    audio.resume().catch(() => {});
-    const osc = audio.createOscillator(),
-      g = audio.createGain(),
-      t = audio.currentTime;
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(capture ? 390 : 610, t);
-    osc.frequency.exponentialRampToValueAtTime(capture ? 145 : 300, t + 0.07);
-    g.gain.setValueAtTime(0.1, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-    osc.connect(g);
-    g.connect(audio.destination);
-    osc.start(t);
-    osc.stop(t + 0.1);
-  } catch {}
+function chime(effect = "select") {
+  if (sounds) playEffect(effect);
 }
+const annotations = boardAnnotations(
+  $("boardSurface"),
+  $("arrows"),
+  $("clearArrows"),
+  $("drawMode"),
+  () => flipped,
+);
 $("audio").onclick = () => {
   sounds = !sounds;
   try {
@@ -127,7 +123,7 @@ function guide() {
   show(
     "guide",
     "How to play",
-    '<div class="guideText"><p><b>White moves first.</b> Select one of your pieces to see its legal moves. Choose a marked square to move or capture.</p><p><b>Trap the king.</b> A king under attack is in check. Checkmate wins the game when the king has no legal escape.</p><p><b>Special moves.</b> Castle by moving your king two squares. A pawn can capture en passant immediately after an adjacent enemy pawn advances two squares. Reach the last rank to choose a promotion.</p><p><b>Play together.</b> Create a room and send the link or six-character code to a friend. Keep both tabs open during the match.</p></div><button id="gotIt" class="primary full">Got it</button>',
+    '<div class="guideText"><p><b>White moves first.</b> Select one of your pieces to see its legal moves. Choose a marked square to move or capture.</p><p><b>Trap the king.</b> A king under attack is in check. Checkmate wins the game when the king has no legal escape.</p><p><b>Special moves.</b> Castle by moving your king two squares. A pawn can capture en passant immediately after an adjacent enemy pawn advances two squares. Reach the last rank to choose a promotion.</p><p><b>Board controls.</b> Click a piece and destination during your opponent’s turn to queue one premove. It only plays if legal. Right-drag (or Shift-drag) to draw arrows. Use Left and Right to review moves, or click Live board to return.</p><p><b>Play together.</b> Create a room and send the link or six-character code to a friend. Keep both tabs open during the match.</p></div><button id="gotIt" class="primary full">Got it</button>',
     "GAME GUIDE",
   );
   $("gotIt").onclick = hide;
@@ -304,6 +300,12 @@ function begin(type, color) {
   myColor = color;
   flipped = color === "b";
   history = [];
+  positions = [chess.fen()];
+  reviewPly = null;
+  premove = null;
+  annotations.reset();
+  annotations.setDrawing(false);
+  chime("start");
   selected = null;
   result = "";
   gameScreen.hidden = false;
@@ -326,9 +328,31 @@ function apply(move) {
   if (!played) return false;
   awaitingCommit = false;
   history.push(played);
-  selected = null;
+  positions.push(chess.fen());
+  // Keep an in-progress premove selection if the opponent moves first.
+  if (
+    played.color === myColor ||
+    (selected && chess.get(selected)?.color !== myColor)
+  )
+    selected = null;
   result = finishText();
-  chime(!!played.captured);
+  if (result) {
+    premove = null;
+    chime("finish");
+  } else {
+    chime(
+      played.promotion
+        ? "promotion"
+        : /[kq]/.test(played.flags)
+          ? "castle"
+          : played.captured
+            ? "capture"
+            : played.color === myColor
+              ? "move"
+              : "opponent",
+    );
+    if (chess.in_check()) chime("check");
+  }
   render();
   return true;
 }
@@ -338,7 +362,7 @@ function think() {
   const useFallback = () => {
     if (!gameScreen.hidden && !result && chess.fen() === fen) {
       const moves = chess.moves();
-      apply(moves[Math.floor(Math.random() * moves.length)]);
+      if (apply(moves[Math.floor(Math.random() * moves.length)])) tryPremove();
     }
   };
   try {
@@ -351,7 +375,8 @@ function think() {
       useFallback();
     };
     worker.onmessage = (e) => {
-      if (!gameScreen.hidden && !result && chess.fen() === fen) apply(e.data);
+      if (!gameScreen.hidden && !result && chess.fen() === fen && apply(e.data))
+        tryPremove();
     };
     worker.postMessage({ fen, level });
   } catch {
@@ -375,15 +400,18 @@ function receive(msg) {
   if (gameScreen.hidden || mode !== "room" || result) return;
   if (msg.kind === "resign") {
     result = "You win · opponent resigned";
+    chime("finish");
     selected = null;
     if (dialog.open) hide();
     render();
     return;
   }
   if (msg.ply !== history.length || !moveShape(msg.move)) return;
-  if (host && msg.kind === "move" && chess.turn() !== myColor)
+  if (host && msg.kind === "move" && chess.turn() !== myColor) {
     commitRoom(msg.move);
-  if (!host && msg.kind === "commit") apply(msg.move);
+    tryPremove();
+  }
+  if (!host && msg.kind === "commit" && apply(msg.move)) tryPremove();
 }
 function submit(move) {
   if (result || awaitingCommit || chess.turn() !== myColor) return;
@@ -396,20 +424,86 @@ function submit(move) {
     }
   } else if (apply(move)) think();
 }
+function tryPremove() {
+  if (!premove || result || chess.turn() !== myColor) return;
+  const { piece, ...move } = premove;
+  premove = null;
+  const legal =
+    chess.get(move.from)?.type === piece &&
+    chess
+      .moves({ square: move.from, verbose: true })
+      .some(
+        (candidate) =>
+          candidate.to === move.to && candidate.promotion === move.promotion,
+      );
+  if (legal) submit(move);
+  else {
+    chime("cancel");
+    render();
+  }
+}
+function cancelPremove() {
+  if (!premove) return;
+  premove = null;
+  selected = null;
+  chime("cancel");
+  render();
+}
+$("cancelPremove").onclick = cancelPremove;
+
+function playOrQueue(move, piece) {
+  if (result || reviewPly !== null || awaitingCommit) return;
+  if (chess.turn() === myColor) {
+    if (
+      chess
+        .moves({ square: move.from, verbose: true })
+        .some(
+          (candidate) =>
+            candidate.to === move.to && candidate.promotion === move.promotion,
+        )
+    )
+      submit(move);
+    else chime("cancel");
+    return;
+  }
+  premove = { ...move, piece };
+  selected = null;
+  chime("queue");
+  render();
+}
+// Premove candidates ignore check and allow speculative pawn captures.
+// The live rules engine validates the actual position before any move is sent.
+function destinations(from) {
+  if (chess.turn() === myColor)
+    return chess.moves({ square: from, verbose: true });
+  const position = chess.fen().split(" ");
+  position[1] = myColor;
+  position[3] = "-";
+  const candidate = new Chess(position.join(" "));
+  const moves = candidate.moves({ square: from, verbose: true, legal: false });
+  if (chess.get(from)?.type !== "p") return moves;
+  const rank = Number(from[1]) + (myColor === "w" ? 1 : -1);
+  for (const offset of [-1, 1]) {
+    const to = String.fromCharCode(from.charCodeAt(0) + offset) + rank;
+    if (/^[a-h][1-8]$/.test(to) && !chess.get(to)) {
+      moves.push({ to, promotion: rank === 1 || rank === 8 ? "q" : undefined });
+    }
+  }
+  return moves;
+}
 function selectSquare(sq) {
-  if (result || awaitingCommit || chess.turn() !== myColor) return;
+  if (result || awaitingCommit || reviewPly !== null) return;
   if (selected === sq) {
     selected = null;
     renderBoard();
     return;
   }
   if (selected) {
-    const moves = chess
-      .moves({ square: selected, verbose: true })
-      .filter((m) => m.to === sq);
-    if (moves.length) {
-      const from = selected;
-      if (moves[0].promotion) {
+    const from = selected;
+    const piece = chess.get(from)?.type;
+    const move = destinations(from).find((candidate) => candidate.to === sq);
+    if (move) {
+      if (move.promotion) {
         show(
           "promotion",
           "Promote your pawn",
@@ -431,24 +525,26 @@ function selectSquare(sq) {
           (btn) =>
             (btn.onclick = () => {
               hide();
-              submit({ from, to: sq, promotion: btn.dataset.p });
+              playOrQueue({ from, to: sq, promotion: btn.dataset.p }, piece);
             }),
         );
-      } else submit({ from, to: sq });
+      } else playOrQueue({ from, to: sq }, piece);
       return;
     }
   }
   selected = chess.get(sq)?.color === myColor ? sq : null;
+  if (selected) chime();
   renderBoard();
 }
 function renderBoard() {
+  const position = reviewPly === null ? chess : new Chess(positions[reviewPly]);
   const legal = new Set(
-    selected
-      ? chess.moves({ square: selected, verbose: true }).map((m) => m.to)
+    selected && reviewPly === null
+      ? destinations(selected).map((move) => move.to)
       : [],
   );
-  const last = history.at(-1),
-    check = chess.in_check(),
+  const last = history[(reviewPly ?? history.length) - 1],
+    check = position.in_check(),
     board = $("board");
   const active = board.contains(document.activeElement)
     ? document.activeElement.dataset.square
@@ -459,16 +555,20 @@ function renderBoard() {
   for (let r = 0; r < 8; r++)
     for (let f = 0; f < 8; f++) {
       const sq = files[f] + ranks[r],
-        p = chess.get(sq),
+        p = position.get(sq),
         desc = p ? side(p.color) + " " + names[p.type] : "empty";
       const classes = [
         "sq",
         (r + f) % 2 ? "black" : "",
         last && (last.from === sq || last.to === sq) ? "last" : "",
         selected === sq ? "chosen" : "",
+        reviewPly === null && (premove?.from === sq || premove?.to === sq)
+          ? "queued"
+          : "",
+        chess.turn() !== myColor && legal.has(sq) ? "speculative" : "",
         legal.has(sq) ? "legal" : "",
         legal.has(sq) && p ? "capture" : "",
-        check && p?.type === "k" && p.color === chess.turn() ? "check" : "",
+        check && p?.type === "k" && p.color === position.turn() ? "check" : "",
       ]
         .filter(Boolean)
         .join(" ");
@@ -490,6 +590,7 @@ function renderBoard() {
         "</button>";
     }
   board.innerHTML = html;
+  annotations.draw();
   if (active)
     board
       .querySelector('[data-square="' + active + '"]')
@@ -499,14 +600,44 @@ $("board").onclick = (e) => {
   const square = e.target.closest("[data-square]");
   if (square) selectSquare(square.dataset.square);
 };
-$("board").onkeydown = (e) => {
-  const delta = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -8, ArrowDown: 8 }[
-    e.key
-  ];
-  if (!delta) return;
+function review(ply) {
+  const target = Math.max(0, Math.min(history.length, ply));
+  const next = target === history.length ? null : target;
+  if (reviewPly === next) return;
+  reviewPly = next;
+  selected = null;
+  chime("review");
+  render();
+}
+$("previousMove").onclick = () => review((reviewPly ?? history.length) - 1);
+$("nextMove").onclick = () => review((reviewPly ?? history.length) + 1);
+$("liveBoard").onclick = () => review(history.length);
+document.addEventListener("keydown", (e) => {
+  if (
+    gameScreen.hidden ||
+    dialog.open ||
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.target.matches("input, textarea, select, [contenteditable]")
+  )
+    return;
+  if (e.key === "Escape") {
+    cancelPremove();
+    return;
+  }
+  if (e.key === "End") {
+    e.preventDefault();
+    review(history.length);
+    return;
+  }
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
   e.preventDefault();
-  const cells = [...$("board").children];
-  cells[Math.max(0, Math.min(63, cells.indexOf(e.target) + delta))].focus();
+  review((reviewPly ?? history.length) + (e.key === "ArrowLeft" ? -1 : 1));
+});
+$("history").onclick = (e) => {
+  const button = e.target.closest("[data-ply]");
+  if (button) review(Number(button.dataset.ply));
 };
 function player(c) {
   return (
@@ -536,19 +667,44 @@ function render() {
     mode === "bot"
       ? level + " bot · You play " + side(myColor)
       : "Room " + roomCode + " · You play " + side(myColor);
+  const viewed = reviewPly ?? history.length;
+  $("previousMove").disabled = viewed === 0;
+  $("nextMove").disabled = reviewPly === null;
+  $("liveBoard").disabled = reviewPly === null;
+  $("reviewStatus").hidden = reviewPly === null;
+  if (reviewPly !== null)
+    $("reviewStatus").textContent =
+      reviewPly === 0
+        ? "Reviewing · Starting position"
+        : "Reviewing · Move " +
+          Math.ceil(reviewPly / 2) +
+          (reviewPly % 2 ? ". " : "… ") +
+          history[reviewPly - 1].san;
+  $("boardSurface").classList.toggle("reviewing", reviewPly !== null);
+  $("cancelPremove").hidden = !premove || !!result;
+  if (premove)
+    $("cancelPremove").textContent =
+      `Cancel premove · ${premove.from} → ${premove.to}`;
+  const moveButton = (index) =>
+    history[index]
+      ? `<button data-ply="${index + 1}" aria-current="${index + 1 === viewed}">${history[index].san}</button>`
+      : "";
   let rows = "";
   for (let i = 0; i < history.length; i += 2)
     rows +=
       '<div class="moveRow"><span>' +
       (i / 2 + 1) +
-      ".</span><span>" +
-      history[i].san +
-      "</span><span>" +
-      (history[i + 1]?.san || "") +
-      "</span></div>";
-  $("history").innerHTML =
-    rows || '<span class="empty">The board is set.</span>';
-  $("history").scrollTop = $("history").scrollHeight;
+      ".</span>" +
+      moveButton(i) +
+      moveButton(i + 1) +
+      "</div>";
+  const list = $("history");
+  list.innerHTML = rows || '<span class="empty">The board is set.</span>';
+  const activeMove = list.querySelector('[aria-current="true"]');
+  if (reviewPly === null) list.scrollTop = list.scrollHeight;
+  else if (activeMove)
+    list.scrollTop = activeMove.offsetTop - list.clientHeight / 2;
+  else list.scrollTop = 0;
   $("endGame").hidden = !!result;
   $("again").hidden = !result;
   $("again").textContent = mode === "bot" ? "Play again" : "Back to game room";
@@ -582,6 +738,7 @@ $("endGame").onclick = () =>
       if (result) return;
       if (mode === "room") session.send({ kind: "resign" });
       result = "You resigned · " + side(opposite(myColor)) + " wins";
+      chime("finish");
       selected = null;
       worker?.terminate();
       worker = null;

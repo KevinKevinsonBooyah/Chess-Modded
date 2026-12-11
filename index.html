@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#f6f4ef" />
+    <meta name="theme-color" content="#121419" />
     <title>CHESS MODDED — Game Room</title>
     <meta
       name="description"
@@ -97,15 +97,49 @@
         <div class="gameLayout">
           <div class="boardWrap">
             <div class="player" id="farPlayer"></div>
-            <div id="board" aria-label="Chessboard"></div>
+            <div class="boardSurface" id="boardSurface">
+              <div id="board" aria-label="Chessboard"></div>
+              <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
+            </div>
             <div class="player" id="nearPlayer"></div>
+            <div class="boardTools">
+              <span>Right-drag to draw arrows</span
+              ><button class="secondary" id="drawMode" aria-pressed="false">
+                Draw arrows</button
+              ><button class="textBtn" id="clearArrows" disabled>
+                Clear arrows
+              </button>
+            </div>
           </div>
           <aside class="match">
             <div class="kicker dark"><b></b> MATCH DETAILS</div>
             <h2 id="status" aria-live="polite"></h2>
             <p id="matchType"></p>
             <div class="historyLabel">Move history</div>
+            <div class="reviewTools">
+              <button
+                class="secondary"
+                id="previousMove"
+                title="Previous position (Left arrow)"
+                aria-label="Previous position"
+              >
+                ←
+              </button>
+              <button
+                class="secondary"
+                id="nextMove"
+                title="Next position (Right arrow)"
+                aria-label="Next position"
+              >
+                →
+              </button>
+              <button class="secondary" id="liveBoard">Live board</button>
+            </div>
+            <p id="reviewStatus" role="status" hidden></p>
             <div id="history"></div>
+            <button class="secondary" id="cancelPremove" hidden>
+              Cancel premove
+            </button>
             <div class="matchBtns">
               <button class="secondary" id="flip">Flip board</button
               ><button class="secondary" id="endGame">Resign</button
@@ -119,7 +153,7 @@
     </main>
     <footer class="wrap">
       <span class="checker" aria-hidden="true"></span><span>Chess Modded</span
-      ><span class="footRight">v1.0</span
+      ><span class="footRight">v1.1</span
       ><a
         href="https://github.com/KevinKevinsonBooyah/Chess-Modded"
         target="_blank"
