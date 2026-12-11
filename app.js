@@ -26,6 +26,7 @@ let chess,
   myColor = "w",
   flipped = false,
   selected = null,
+  awaitingCommit = false,
   history = [],
   result = "";
 let level = "Medium",
@@ -297,6 +298,7 @@ function begin(type, color) {
   if (dialog.open) hide();
   worker?.terminate();
   worker = null;
+  awaitingCommit = false;
   chess = new Chess();
   mode = type;
   myColor = color;
@@ -322,6 +324,7 @@ function finishText() {
 function apply(move) {
   const played = chess.move(move);
   if (!played) return false;
+  awaitingCommit = false;
   history.push(played);
   selected = null;
   result = finishText();
@@ -383,14 +386,18 @@ function receive(msg) {
   if (!host && msg.kind === "commit") apply(msg.move);
 }
 function submit(move) {
-  if (result || chess.turn() !== myColor) return;
+  if (result || awaitingCommit || chess.turn() !== myColor) return;
   if (mode === "room") {
     if (host) commitRoom(move);
-    else session.send({ kind: "move", ply: history.length, move });
+    else if (session.send({ kind: "move", ply: history.length, move })) {
+      awaitingCommit = true;
+      selected = null;
+      render();
+    }
   } else if (apply(move)) think();
 }
 function selectSquare(sq) {
-  if (result || chess.turn() !== myColor) return;
+  if (result || awaitingCommit || chess.turn() !== myColor) return;
   if (selected === sq) {
     selected = null;
     renderBoard();
@@ -516,8 +523,9 @@ function render() {
   renderBoard();
   $("farPlayer").innerHTML = player(flipped ? "w" : "b");
   $("nearPlayer").innerHTML = player(flipped ? "b" : "w");
-  const turn =
-    chess.turn() === myColor
+  const turn = awaitingCommit
+    ? "Sending move…"
+    : chess.turn() === myColor
       ? "Your move"
       : mode === "bot"
         ? "Bot is thinking…"
