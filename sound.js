@@ -27,23 +27,20 @@ const patterns = {
     [0, 0.89, 0.8],
     [0.16, 0.69, 0.64],
   ],
-  check: [
-    [0.07, 1.6, 0.46],
-    [0.12, 1.85, 0.32],
-  ],
+  check: [[0.075, 1.06, 0.24]],
 };
 function knock(delay, pitch, volume) {
   const rate = audio.sampleRate;
   const sample = audio.createBuffer(1, Math.floor(rate * 0.24), rate);
   const wave = sample.getChannelData(0);
-  pitch *= 0.96 + 0.08 * Math.random();
+  pitch *= 0.84 + 0.045 * Math.random();
   const modes = [
-    [178, 0.048, 0.28],
-    [343, 0.031, 0.24],
+    [178, 0.028, 0.31],
+    [343, 0.019, 0.21],
     [592, 0.022, 0.16],
-    [917, 0.016, 0.135],
-    [1460, 0.01, 0.115],
-    [2810, 0.005, 0.06],
+    [917, 0.016, 0.072],
+    [1460, 0.01, 0.048],
+    [2810, 0.004, 0.015],
   ];
   for (const [hz, decay, weight] of modes) {
     const step = (2 * Math.PI * hz * pitch) / rate;
@@ -60,8 +57,9 @@ function knock(delay, pitch, volume) {
     const noise = Math.random() - 0.5;
     last = 0.6 * last + 0.4 * noise;
     wave[i] =
+      0.42 *
       volume *
-      Math.min(1, t * 3000) *
+      Math.min(1, t * 1250) *
       (wave[i] +
         last * (0.84 * Math.exp(-t / 0.004) + 0.09 * Math.exp(-t / 0.03)));
     if (t > 0.018) wave[i] += 0.095 * wave[i - Math.floor(0.018 * rate)];
@@ -72,7 +70,7 @@ function knock(delay, pitch, volume) {
   source.start(audio.currentTime + delay);
 }
 export function playEffect(name) {
-  if (!window.AudioContext) return;
+  if (name === "select" || !window.AudioContext) return;
   audio ??= new AudioContext();
   if (audio.state === "suspended") audio.resume().catch(() => {});
   for (const hit of patterns[name] || patterns.move) knock(...hit);

@@ -7,10 +7,10 @@
     <title>CHESS MODDED — Game Room</title>
     <meta
       name="description"
-      content="Play classic chess against a bot or open a private room for a friend."
+      content="Play Regular or Infinite chess against a bot or a friend, or build a custom board in Chess Workshop."
     />
     <link rel="icon" href="assets/mark.svg" />
-    <link rel="stylesheet" href="style.css?v=2" />
+    <link rel="stylesheet" href="style.css?v=3" />
   </head>
   <body>
     <header class="top">
@@ -53,10 +53,11 @@
                   >Chess Infinite<small>Explore beyond the edges</small></span
                 ><b></b>
               </button>
-              <button disabled>
+              <button id="workshop">
                 <i data-icon="workshop"></i
-                ><span>Chess Workshop<small>Make your own pieces</small></span
-                ><em>Coming soon</em>
+                ><span
+                  >Chess Workshop<small>Edit a board and test it</small></span
+                ><em>Open ↗</em>
               </button>
             </div>
             <div class="opponents">
@@ -70,6 +71,7 @@
           </div>
         </div>
       </section>
+      <section id="editor" hidden></section>
       <section id="game" hidden>
         <div class="gameTitle">
           <button id="leave" class="textBtn">← Game room</button>
@@ -82,6 +84,7 @@
               ><button id="in" aria-label="Zoom in">+</button>
               <button id="center">Center</button
               ><button id="last">Last move</button>
+              <small id="scaleLabel"></small>
               <form id="jump">
                 <input
                   id="locationInput"
@@ -149,7 +152,7 @@
     </main>
     <footer class="wrap">
       <span class="checker" aria-hidden="true"></span><span>Chess Modded</span
-      ><span class="footRight">v2.0</span
+      ><span class="footRight">v3.0</span
       ><a
         href="https://github.com/KevinKevinsonBooyah/Chess-Modded"
         target="_blank"
@@ -161,6 +164,6 @@
       <div id="modal"></div>
       <button id="close" class="close" aria-label="Close dialog">×</button>
     </dialog>
-    <script src="app.js?v=2" type="module"></script>
+    <script src="app.js?v=3" type="module"></script>
   </body>
 </html>

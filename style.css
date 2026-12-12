@@ -1455,3 +1455,226 @@ button:disabled {
     animation: none;
   }
 }
+#editor {
+  max-width: 1010px;
+  margin: 22px auto;
+}
+.labLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 282px;
+  gap: 28px;
+  margin-top: 12px;
+}
+.labBar,
+.dimensions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.labBar strong {
+  margin-left: auto;
+  font: bold clamp(14px, 2vw, 21px) var(--title);
+}
+#editor button:not(.sq, .textBtn),
+#editor input {
+  border-radius: 10px;
+  background: #30313f;
+  padding: 10px 14px;
+  color: #fff;
+  font: 600 14px var(--title);
+  border: 1px solid #434454;
+}
+#editor button:disabled {
+  opacity: 0.43;
+  cursor: default;
+}
+#editor button:not(:disabled, .sq):hover,
+#palette button[aria-pressed="true"] {
+  outline: 2px solid #ffc97a;
+}
+#editor #test {
+  background: #72e2b3;
+  color: #092b29;
+}
+#editor #stop {
+  background: #ff8e8f;
+  color: #350e18;
+}
+#bench {
+  height: min(710px, max(420px, 100dvh - 215px));
+  container-type: size;
+  margin-top: 14px;
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  grid-template-columns: 100%;
+}
+#labBoard {
+  display: grid;
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: 0 0 0 3px #454659;
+  touch-action: none;
+  user-select: none;
+}
+#tools {
+  align-self: start;
+  border: 1px solid #373848;
+  border-radius: 20px;
+  padding: 20px;
+  background: #1c1d28;
+}
+#tools h2 {
+  margin: 0 0 14px;
+  font: 700 24px var(--title);
+}
+#palette {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(3, 1fr);
+  touch-action: none;
+}
+#editor #palette button {
+  padding: 4px;
+  background: #53566d;
+  cursor: grab;
+}
+#palette svg {
+  display: block;
+  width: 100%;
+  pointer-events: none;
+}
+#newPiece {
+  width: 100%;
+  margin: 14px 0;
+}
+.dimensions {
+  margin: 5px 0 16px;
+  font-size: 13px;
+  color: #cccfdf;
+}
+#editor input {
+  width: 100%;
+  margin-top: 6px;
+}
+#editor #tools .labBar button {
+  padding: 9px 0;
+  flex: 1;
+}
+#labHint {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #bbbccc;
+  margin: 14px 0 0;
+}
+@media (max-width: 760px) {
+  .labLayout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  #bench {
+    height: auto;
+    container-type: inline-size;
+  }
+  #bench #labBoard {
+    width: min(100%, var(--limit)) !important;
+  }
+  #palette {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 4px;
+  }
+  #tools {
+    padding: 12px;
+  }
+  #tools h2 {
+    font-size: 18px;
+    margin-bottom: 8px;
+  }
+  #editor #palette button {
+    padding: 1px;
+  }
+}
+.sq.mate svg {
+  transform: translateY(12%) rotate(82deg);
+}
+.spark {
+  position: absolute;
+  pointer-events: none;
+  height: 6%;
+  aspect-ratio: 1;
+  border-radius: 30%;
+  background: #fff6cb;
+  box-shadow: 0 0 5px currentColor;
+  z-index: 7;
+}
+#board {
+  position: relative;
+}
+#plane {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--size), 1fr);
+  grid-template-rows: repeat(var(--size), 1fr);
+  transform-origin: 0 0;
+  will-change: transform;
+}
+#board.overview {
+  background-image: conic-gradient(
+    #9392a7 25%,
+    #aaa8b5 0 50%,
+    #9392a7 0 75%,
+    #aaa8b5 0
+  );
+  cursor: zoom-in;
+}
+.mini {
+  position: absolute;
+  aspect-ratio: 1;
+  padding: 0;
+  background: none;
+  transform: translate(-50%, -50%);
+  cursor: zoom-in;
+}
+.mini svg {
+  width: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px #fff9);
+}
+.mini:hover,
+.mini.hot {
+  border-radius: 50%;
+  background: #ffbf68;
+  z-index: 3;
+}
+#scaleLabel {
+  font-size: 11px;
+  color: #c0bfd1;
+  margin-left: 3px;
+}
+@media (max-width: 530px) {
+  #scaleLabel {
+    display: none;
+  }
+}
+#axis {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+#axis i {
+  position: absolute;
+  font: 700 9px var(--mono);
+  color: #242033;
+  text-shadow: 0 0 3px #fff;
+}
+#axis i:nth-child(odd) {
+  bottom: 0;
+  transform: translateX(-50%);
+}
+#axis i:nth-child(even) {
+  left: 1px;
+  transform: translateY(-50%);
+}

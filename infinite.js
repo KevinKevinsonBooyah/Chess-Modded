@@ -126,6 +126,9 @@ export class Infinite {
       entries.some(([s, p]) => p.color !== color && this.attacks(s, king))
     );
   }
+  home(color) {
+    return color === "w" ? 1 : (this.height ?? 8);
+  }
   candidate(from, to, promotion = "q") {
     const p = this.get(from),
       victim = this.get(to);
@@ -152,7 +155,7 @@ export class Infinite {
       if (a === x && !victim) {
         if (
           b - y === 2 * dir &&
-          y === home(p.color) + dir &&
+          y === this.home(p.color) + dir &&
           !this.get(square(x, y + dir))
         )
           m.flags = "b";
@@ -164,14 +167,14 @@ export class Infinite {
           m.captured = "p";
         }
       } else return null;
-      if (b === home(other(p.color))) {
+      if (b === this.home(other(p.color))) {
         if (!["q", "r", "b", "n"].includes(promotion)) return null;
         m.promotion = promotion;
       }
     } else if (
       p.type === "k" &&
       x === 4 &&
-      y === home(p.color) &&
+      y === this.home(p.color) &&
       b === y &&
       (a === 2 || a === 6)
     ) {
@@ -208,7 +211,7 @@ export class Infinite {
       (s) =>
         s !== from &&
         s !== to &&
-        !(piece === "k" && coords(s)[1] === home(color)),
+        !(piece === "k" && coords(s)[1] === this.home(color)),
     );
     return {
       pieces,

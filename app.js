@@ -1,9 +1,11 @@
-import { Infinite, square, coords, file } from "./infinite.js";
+import { workshop } from "./workshop.js";
+import { motion } from "./motion.js";
+import { Infinite, square, coords, file } from "./infinite.js?v=3";
 import { Chess } from "./vendor/chess.js";
 import { icon } from "./icons.js";
 import { makeCode, validCode, openRoom } from "./rooms.js?v=2";
 
-import { playEffect } from "./sound.js?v=2";
+import { playEffect } from "./sound.js?v=3";
 import { boardAnnotations } from "./annotations.js?v=2";
 
 const $ = (id) => document.getElementById(id);
@@ -130,7 +132,7 @@ function guide() {
   show(
     "guide",
     "How to play",
-    '<div class="guideText"><p><b>White moves first.</b> Select one of your pieces to see its legal moves. Choose a marked square to move or capture.</p><p><b>Trap the king.</b> A king under attack is in check. Checkmate wins the game when the king has no legal escape.</p><p><b>Special moves.</b> Castle by moving your king two squares. A pawn can capture en passant immediately after an adjacent enemy pawn advances two squares. Promote a pawn when it reaches the opponent’s starting rank.</p><p><b>Board controls.</b> Drag or click to queue up to five premoves during your opponent’s turn. Right-click to cancel. An illegal move clears the remaining queue.</p><p><b>Annotations.</b> Right-drag for arrows or right-click to mark a square. Hold Ctrl, Alt or Shift for different colors. Left-click to clear.</p><p><b>Infinite.</b> Drag empty space to pan. Scroll or use + and − to zoom. Jump to a square like aa18 or -b-3. Pawns promote on ranks 8 and 1.</p><p><b>Review.</b> Use Left and Right to review moves, or click Live board to return.</p><p><b>Play together.</b> Create a room and send the link or six-character code to a friend. Keep both tabs open during the match.</p></div><button id="gotIt" class="primary full">Got it</button>',
+    '<div class="guideText"><p><b>White moves first.</b> Select one of your pieces to see its legal moves. Choose a marked square to move or capture.</p><p><b>Trap the king.</b> A king under attack is in check. Checkmate wins the game when the king has no legal escape.</p><p><b>Special moves.</b> Castle by moving your king two squares. A pawn can capture en passant immediately after an adjacent enemy pawn advances two squares. Promote a pawn when it reaches the opponent’s starting rank.</p><p><b>Board controls.</b> Drag or click to queue up to five premoves during your opponent’s turn. Right-click to cancel. An illegal move clears the remaining queue.</p><p><b>Annotations.</b> Right-drag for arrows or right-click to mark a square. Hold Ctrl, Alt or Shift for different colors. Left-click to clear.</p><p><b>Infinite.</b> Drag empty space to pan. Scroll, pinch or use + and − to zoom. In overview, tap anywhere to zoom back in. Jump to a square like aa18 or -b-3. Pawns promote on ranks 8 and 1.</p><p><b>Workshop.</b> Drag pieces onto your board. Delete removes the selected piece. Test plays both sides locally and Stop restores the board.</p><p><b>Review.</b> Use Left and Right to review moves, or click Live board to return.</p><p><b>Play together.</b> Create a room and send the link or six-character code to a friend. Keep both tabs open during the match.</p></div><button id="gotIt" class="primary full">Got it</button>',
     "GAME GUIDE",
   );
   $("gotIt").onclick = hide;
@@ -140,7 +142,7 @@ let infinite = false,
   size = 8,
   left = 0,
   bottom = 1;
-const availableSizes = [6, 8, 10, 12, 16, 20, 24];
+
 function chooseVariant(value) {
   infinite = value;
   $("regular").setAttribute("aria-pressed", !value);
@@ -197,26 +199,178 @@ function screenPoint(s) {
 }
 function at(row, col) {
   return square(
-    left + (flipped ? size - 1 - col : col),
-    bottom + (flipped ? row : size - 1 - row),
+    originX + (flipped ? span - 1 - col : col),
+    originY + (flipped ? row : span - 1 - row),
   );
 }
+const maxZoom = 2 ** 40;
+let animation = 0,
+  goal = 12,
+  originX,
+  originY,
+  span;
+function halt() {
+  cancelAnimationFrame(animation);
+  goal = size;
+}
 function centerAt(x = 3.5, y = 4.5) {
-  left = Math.round(x - (size - 1) / 2);
-  bottom = Math.round(y - (size - 1) / 2);
+  halt();
+  if (infinite && (size > 26 || arguments.length === 0)) size = goal = 12;
+  left = x - (size - 1) / 2;
+  bottom = y - (size - 1) / 2;
   renderBoard();
 }
-function zoom(delta) {
+function anchor(e) {
+  const r = $("board").getBoundingClientRect();
+  const x = (e.clientX - r.left - 3) / (r.width - 6),
+    y = (e.clientY - r.top - 3) / (r.height - 6);
+  return flipped ? [1 - x, y] : [x, 1 - y];
+}
+function zoom(delta, e) {
   if (!infinite) return;
-  const next = availableSizes[availableSizes.indexOf(size) + delta];
-  if (!next) return;
-  left += (size - next) / 2;
-  bottom += (size - next) / 2;
-  size = next;
-  renderBoard();
+  const [ax, ay] = e ? anchor(e) : [0.5, 0.5];
+  goal = Math.max(3, Math.min(maxZoom, goal * 2 ** delta));
+  cancelAnimationFrame(animation);
+  let time = performance.now();
+  function step(now) {
+    const f = 1 - Math.exp(-Math.max(8, now - time) / 65);
+    time = now;
+    const next =
+      Math.abs(Math.log(goal / size)) < 0.002
+        ? goal
+        : size * (goal / size) ** f;
+    left += (size - next) * ax;
+    bottom += (size - next) * ay;
+    size = next;
+    paint();
+    if (size !== goal) animation = requestAnimationFrame(step);
+  }
+  animation = requestAnimationFrame(step);
 }
-$("out").onclick = () => zoom(1);
-$("in").onclick = () => zoom(-1);
+function paint() {
+  if (!infinite || gameScreen.hidden) return;
+  if (
+    size > 26 ||
+    !$("plane") ||
+    left < originX ||
+    bottom < originY ||
+    left + size > originX + span ||
+    bottom + size > originY + span ||
+    span > size + 10
+  )
+    renderBoard();
+  else transformPlane();
+}
+function transformPlane() {
+  const labels = $("axis");
+  const count = Math.ceil(size) + 1;
+  if (labels.childElementCount !== count * 2)
+    labels.innerHTML = "<i></i>".repeat(count * 2);
+  for (let i = 0; i < count; i++) {
+    const x = Math.floor(left) + i,
+      y = Math.floor(bottom) + i;
+    const col = labels.children[2 * i],
+      row = labels.children[2 * i + 1];
+    const a = file(x),
+      b = String(y);
+    if (col.textContent !== a) col.textContent = a;
+    if (row.textContent !== b) row.textContent = b;
+    col.style.left =
+      ((flipped ? size + left - x - 0.5 : x + 0.5 - left) * 100) / size + "%";
+    row.style.top =
+      ((flipped ? y + 0.5 - bottom : size + bottom - y - 0.5) * 100) / size +
+      "%";
+  }
+
+  const dx = flipped ? left + size - originX - span : originX - left;
+  const dy = flipped ? originY - bottom : bottom + size - originY - span;
+  $("plane").style.transform =
+    "translate(" +
+    (dx * 100) / size +
+    "%," +
+    (dy * 100) / size +
+    "%) scale(" +
+    span / size +
+    ")";
+  updateScale();
+}
+function updateScale() {
+  $("arrows").setAttribute("viewBox", "0 0 " + size + " " + size);
+  annotations.draw();
+  $("scaleLabel").textContent =
+    size < 100
+      ? +size.toFixed(1) + " wide"
+      : Intl.NumberFormat("en", {
+          notation: "compact",
+          maximumFractionDigits: 1,
+        }).format(size) + " wide";
+  $("out").disabled = size >= maxZoom;
+  $("in").disabled = size <= 3;
+}
+function overview(position, view, last) {
+  const board = $("board");
+  const unit = Math.max(1, 8 ** Math.ceil(Math.log(size / 100) / Math.log(8)));
+  const step = (100 * unit) / size;
+  const x = flipped ? left + size : -left,
+    y = flipped ? -bottom : bottom + size;
+  board.style.backgroundPosition =
+    ((x % (unit * 2)) / size) * board.clientWidth +
+    "px " +
+    ((y % (unit * 2)) / size) * board.clientWidth +
+    "px";
+  board.style.backgroundSize = step * 2 + "% " + step * 2 + "%";
+  let html = "";
+  const occupied = new Set([
+    ...position.entries().map(([sq]) => sq),
+    ...queue.map((m) => m.to),
+  ]);
+  const groups = new Map();
+  for (const s of occupied) {
+    const p = view.get(s);
+    if (!p) continue;
+    const [a, b] = screenPoint(s).map((n) => (n / size) * 100);
+    if (a < 0 || a > 100 || b < 0 || b > 100) continue;
+    const key = size < 70 ? s : Math.round(a / 4) + "," + Math.round(b / 4);
+    if (!groups.has(key) || last?.to === s || selected === s)
+      groups.set(key, { s, p, a, b });
+  }
+  for (const { s, p, a, b } of groups.values())
+    html +=
+      '<button class="mini ' +
+      (s === last?.to || s === selected ? "hot" : "") +
+      '" data-square="' +
+      s +
+      '" title="Zoom to ' +
+      s +
+      '" style="left:' +
+      a +
+      "%;top:" +
+      b +
+      "%;width:max(19px," +
+      100 / size +
+      '%)">' +
+      pieceSVG(p.color + p.type) +
+      "</button>";
+  const minis = board.children;
+  if (
+    minis.length !== groups.size ||
+    [...groups.values()].some(({ s }, i) => minis[i].dataset.square !== s)
+  )
+    board.innerHTML = html;
+  else {
+    let i = 0;
+    for (const { a, b, s } of groups.values()) {
+      const btn = minis[i++];
+      btn.style.left = a + "%";
+      btn.style.top = b + "%";
+      btn.style.width = "max(19px," + 100 / size + "%)";
+      btn.classList.toggle("hot", s === last?.to || s === selected);
+    }
+  }
+  updateScale();
+}
+$("out").onclick = () => zoom(0.75);
+$("in").onclick = () => zoom(-0.75);
 $("center").onclick = () => centerAt();
 $("last").onclick = () => {
   const last = history[(reviewPly ?? history.length) - 1];
@@ -241,7 +395,10 @@ $("boardSurface").addEventListener(
   (e) => {
     if (!infinite) return;
     e.preventDefault();
-    zoom(Math.sign(e.deltaY));
+    zoom(
+      Math.max(-3, Math.min(3, e.deltaY * (e.deltaMode ? 0.13 : 0.0045))),
+      e,
+    );
   },
   { passive: false },
 );
@@ -409,6 +566,7 @@ function begin(type, color) {
   awaitingCommit = false;
   chess = infinite ? new Infinite() : new Chess();
   size = infinite ? 12 : 8;
+  halt();
   left = 4 - size / 2;
   bottom = 5 - size / 2;
   $("camera").hidden = !infinite;
@@ -479,6 +637,14 @@ function apply(move) {
     if (chess.in_check()) chime("check");
   }
   render();
+  if (reviewPly === null)
+    motion(
+      $("board"),
+      played,
+      chess.in_check(),
+      result.startsWith("Checkmate"),
+      flipped,
+    );
   return true;
 }
 function think() {
@@ -717,32 +883,35 @@ function renderBoard() {
         : new Chess(positions[reviewPly]);
   const view =
     reviewPly === null && queue.length ? projected(position) : position;
+  const last = history[(reviewPly ?? history.length) - 1];
+  $("board").classList.toggle("overview", infinite && size > 26);
+  if (infinite && size > 26) return overview(position, view, last);
+  span = infinite ? Math.ceil(size) + 5 : 8;
+  originX = infinite ? Math.floor(left) - 2 : 0;
+  originY = infinite ? Math.floor(bottom) - 2 : 1;
   const legal = new Set();
   if (selected && reviewPly === null) {
     if (!infinite && chess.turn() === myColor) {
       for (const m of chess.moves({ square: selected, verbose: true }))
         legal.add(m.to);
     } else {
-      for (let r = 0; r < size; r++)
-        for (let c = 0; c < size; c++) {
+      for (let r = 0; r < span; r++)
+        for (let c = 0; c < span; c++) {
           const to = at(r, c);
           if (candidateAt(selected, to)) legal.add(to);
         }
     }
   }
-  $("board").style.setProperty("--size", size);
+  $("board").style.setProperty("--size", span);
   $("arrows").setAttribute("viewBox", "0 0 " + size + " " + size);
-  $("out").disabled = size === 24;
-  $("in").disabled = size === 6;
-  const last = history[(reviewPly ?? history.length) - 1],
-    check = position.in_check(),
+  const check = position.in_check(),
     board = $("board");
   const active = board.contains(document.activeElement)
     ? document.activeElement.dataset.square
     : null;
   let html = "";
-  for (let r = 0; r < size; r++)
-    for (let f = 0; f < size; f++) {
+  for (let r = 0; r < span; r++)
+    for (let f = 0; f < span; f++) {
       const sq = at(r, f),
         [x, y] = coords(sq),
         p = view.get(sq),
@@ -760,7 +929,11 @@ function renderBoard() {
         chess.turn() !== myColor && legal.has(sq) ? "speculative" : "",
         legal.has(sq) ? "legal" : "",
         legal.has(sq) && p ? "capture" : "",
-        check && p?.type === "k" && p.color === position.turn() ? "check" : "",
+        check && p?.type === "k" && p.color === position.turn()
+          ? result.startsWith("Checkmate") && reviewPly === null
+            ? "check mate"
+            : "check"
+          : "",
       ]
         .filter(Boolean)
         .join(" ");
@@ -777,14 +950,21 @@ function renderBoard() {
         (sq === selected) +
         '">' +
         (p ? pieceSVG(p.color + p.type) : "") +
-        (f === 0 ? '<span class="coord rank">' + y + "</span>" : "") +
-        (r === size - 1
+        (!infinite && f === 0
+          ? '<span class="coord rank">' + y + "</span>"
+          : "") +
+        (!infinite && r === span - 1
           ? '<span class="coord file">' + file(x) + "</span>"
           : "") +
         "</button>";
     }
-  board.innerHTML = html;
-  annotations.draw();
+  board.innerHTML = infinite
+    ? '<div id="plane">' +
+      html +
+      '</div><div id="axis" aria-hidden="true"></div>'
+    : html;
+  if (infinite) transformPlane();
+  else annotations.draw();
   if (active)
     board
       .querySelector('[data-square="' + active + '"]')
@@ -792,13 +972,77 @@ function renderBoard() {
 }
 const surface = $("boardSurface");
 let gesture = null;
+const fingers = new Map();
+let pinch;
+function spread() {
+  const [a, b] = [...fingers.values()];
+  return {
+    distance: Math.max(
+      5,
+      Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+    ),
+    xy: anchor({
+      clientX: (a.clientX + b.clientX) / 2,
+      clientY: (a.clientY + b.clientY) / 2,
+    }),
+  };
+}
+surface.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (!infinite || e.pointerType !== "touch" || annotations.isDrawing())
+      return;
+    fingers.set(e.pointerId, e);
+    surface.setPointerCapture(e.pointerId);
+    if (fingers.size >= 2) {
+      halt();
+      gesture?.ghost?.remove();
+      gesture = null;
+      pinch = { ...spread(), left, bottom, size };
+      e.stopImmediatePropagation();
+    }
+  },
+  true,
+);
+surface.addEventListener(
+  "pointermove",
+  (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, e);
+    if (!pinch) return;
+    const { distance, xy } = spread();
+    size = Math.min(
+      maxZoom,
+      Math.max(3, (pinch.size * pinch.distance) / distance),
+    );
+    goal = size;
+    left = pinch.left + pinch.xy[0] * pinch.size - xy[0] * size;
+    bottom = pinch.bottom + pinch.xy[1] * pinch.size - xy[1] * size;
+    paint();
+  },
+  true,
+);
+for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
+  surface.addEventListener(
+    event,
+    (e) => {
+      fingers.delete(e.pointerId);
+      if (fingers.size < 2) pinch = null;
+    },
+    true,
+  );
 surface.addEventListener("pointerdown", (e) => {
   if (e.button !== 0 || e.shiftKey || annotations.isDrawing() || gesture)
     return;
   const cell = e.target.closest("[data-square]");
-  if (!cell) return;
-  const from = cell.dataset.square;
+  if (!cell && !(infinite && size > 26)) return;
+  if (infinite) halt();
+  const [ax, ay] = anchor(e);
+  const from =
+    cell?.dataset.square ??
+    square(Math.floor(left + ax * size), Math.floor(bottom + ay * size));
   const canMove =
+    size <= 26 &&
     !result &&
     !awaitingCommit &&
     reviewPly === null &&
@@ -811,7 +1055,7 @@ surface.addEventListener("pointerdown", (e) => {
     canMove,
     left,
     bottom,
-    cell: cell.clientWidth,
+    cell: $("board").clientWidth / size,
   };
   surface.setPointerCapture(e.pointerId);
 });
@@ -840,12 +1084,12 @@ surface.addEventListener("pointermove", (e) => {
     g.ghost.style.top = e.clientY + "px";
   } else if (infinite) {
     const sign = flipped ? -1 : 1;
-    const nx = g.left - sign * Math.round(dx / g.cell),
-      ny = g.bottom + sign * Math.round(dy / g.cell);
+    const nx = g.left - sign * (dx / g.cell),
+      ny = g.bottom + sign * (dy / g.cell);
     if (nx !== left || ny !== bottom) {
       left = nx;
       bottom = ny;
-      renderBoard();
+      paint();
     }
   }
 });
@@ -858,6 +1102,10 @@ surface.addEventListener("pointerup", (e) => {
     .elementFromPoint(e.clientX, e.clientY)
     ?.closest("[data-square]")?.dataset.square;
   if (!g.moved) {
+    if (infinite && size > 26) {
+      centerAt(...coords(g.from));
+      return;
+    }
     if (
       e.pointerType === "touch" &&
       queue.some((m) => m.to === g.from) &&
@@ -876,7 +1124,9 @@ surface.addEventListener("lostpointercapture", (e) => {
 });
 $("board").onclick = (e) => {
   if (e.detail === 0 && e.target.closest("[data-square]"))
-    selectSquare(e.target.closest("[data-square]").dataset.square);
+    size > 26
+      ? centerAt(...coords(e.target.closest("[data-square]").dataset.square))
+      : selectSquare(e.target.closest("[data-square]").dataset.square);
 };
 function review(ply) {
   const target = Math.max(0, Math.min(history.length, ply));
@@ -1028,6 +1278,7 @@ $("endGame").onclick = () =>
     },
   );
 function leaveGame() {
+  halt();
   if (mode === "room" && !result) session?.send({ kind: "resign" });
   stopRoom();
   worker?.terminate();
@@ -1040,6 +1291,10 @@ function leaveGame() {
   window.scrollTo(0, 0);
 }
 function home() {
+  if (!$("editor").hidden) {
+    editor.close();
+    return;
+  }
   if (gameScreen.hidden) {
     if (dialog.open) dismiss();
     return;
@@ -1062,3 +1317,5 @@ $("again").onclick = () => {
 };
 const invite = new URLSearchParams(location.search).get("room")?.toUpperCase();
 if (invite && validCode(invite)) joinForm(invite);
+const editor = workshop($, pieceSVG, names, chime);
+$("workshop").onclick = editor.open;
