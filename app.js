@@ -1,9 +1,10 @@
+import { Infinite, square, coords, file } from "./infinite.js";
 import { Chess } from "./vendor/chess.js";
 import { icon } from "./icons.js";
-import { makeCode, validCode, openRoom } from "./rooms.js";
+import { makeCode, validCode, openRoom } from "./rooms.js?v=2";
 
-import { playEffect } from "./sound.js";
-import { boardAnnotations } from "./annotations.js";
+import { playEffect } from "./sound.js?v=2";
+import { boardAnnotations } from "./annotations.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const lobby = $("lobby"),
@@ -21,7 +22,7 @@ const names = {
 const side = (c) => (c === "w" ? "White" : "Black");
 const opposite = (c) => (c === "w" ? "b" : "w");
 const pieceSVG = (p) =>
-  '<svg aria-hidden="true" viewBox="0 0 40 40"><use href="assets/pieces.svg#' +
+  '<svg aria-hidden="true" viewBox="0 0 40 40"><use href="assets/club.svg#' +
   p +
   '"/></svg>';
 let chess,
@@ -33,7 +34,7 @@ let chess,
   history = [],
   positions = [],
   reviewPly = null,
-  premove = null,
+  queue = [],
   result = "";
 let level = "Medium",
   choice = "White",
@@ -67,7 +68,8 @@ const annotations = boardAnnotations(
   $("arrows"),
   $("clearArrows"),
   $("drawMode"),
-  () => flipped,
+  screenPoint,
+  cancelPremove,
 );
 $("audio").onclick = () => {
   sounds = !sounds;
@@ -78,7 +80,12 @@ $("audio").onclick = () => {
   chime();
 };
 soundUI();
-function show(kind, title, body, kicker = "CHESS REGULAR") {
+function show(
+  kind,
+  title,
+  body,
+  kicker = infinite ? "CHESS INFINITE" : "CHESS REGULAR",
+) {
   modalKind = kind;
   modal.innerHTML =
     '<div class="kicker dark"><b></b>' +
@@ -123,25 +130,121 @@ function guide() {
   show(
     "guide",
     "How to play",
-    '<div class="guideText"><p><b>White moves first.</b> Select one of your pieces to see its legal moves. Choose a marked square to move or capture.</p><p><b>Trap the king.</b> A king under attack is in check. Checkmate wins the game when the king has no legal escape.</p><p><b>Special moves.</b> Castle by moving your king two squares. A pawn can capture en passant immediately after an adjacent enemy pawn advances two squares. Reach the last rank to choose a promotion.</p><p><b>Board controls.</b> Click a piece and destination during your opponent’s turn to queue one premove. It only plays if legal. Right-drag (or Shift-drag) to draw arrows. Use Left and Right to review moves, or click Live board to return.</p><p><b>Play together.</b> Create a room and send the link or six-character code to a friend. Keep both tabs open during the match.</p></div><button id="gotIt" class="primary full">Got it</button>',
+    '<div class="guideText"><p><b>White moves first.</b> Select one of your pieces to see its legal moves. Choose a marked square to move or capture.</p><p><b>Trap the king.</b> A king under attack is in check. Checkmate wins the game when the king has no legal escape.</p><p><b>Special moves.</b> Castle by moving your king two squares. A pawn can capture en passant immediately after an adjacent enemy pawn advances two squares. Promote a pawn when it reaches the opponent’s starting rank.</p><p><b>Board controls.</b> Drag or click to queue up to five premoves during your opponent’s turn. Right-click to cancel. An illegal move clears the remaining queue.</p><p><b>Annotations.</b> Right-drag for arrows or right-click to mark a square. Hold Ctrl, Alt or Shift for different colors. Left-click to clear.</p><p><b>Infinite.</b> Drag empty space to pan. Scroll or use + and − to zoom. Jump to a square like aa18 or -b-3. Pawns promote on ranks 8 and 1.</p><p><b>Review.</b> Use Left and Right to review moves, or click Live board to return.</p><p><b>Play together.</b> Create a room and send the link or six-character code to a friend. Keep both tabs open during the match.</p></div><button id="gotIt" class="primary full">Got it</button>',
     "GAME GUIDE",
   );
   $("gotIt").onclick = hide;
 }
 $("guide").onclick = guide;
-function chooseMode() {
-  show(
-    "mode",
-    "Chess Regular",
-    '<p class="intro">Choose your opponent.</p><div class="stack"><button id="chooseBot" class="primary"><span>' +
-      icon("bot") +
-      'Play vs bot</span>→</button><button id="chooseRoom" class="secondary"><span>' +
-      icon("users") +
-      "Play a friend</span>→</button></div>",
-  );
-  $("chooseBot").onclick = botSetup;
-  $("chooseRoom").onclick = roomSetup;
+let infinite = false,
+  size = 8,
+  left = 0,
+  bottom = 1;
+const availableSizes = [6, 8, 10, 12, 16, 20, 24];
+function chooseVariant(value) {
+  infinite = value;
+  $("regular").setAttribute("aria-pressed", !value);
+  $("infinite").setAttribute("aria-pressed", value);
+  const stage = $("stage");
+  stage.innerHTML = "";
+  for (let row = 0; row < 5; row++)
+    for (let col = 0; col < 5; col++) {
+      const block = document.createElement("span");
+      block.className = "block" + ((row + col) % 2 ? " deep" : "");
+      block.style.left = 49 + (col - row) * 9.3 + "%";
+      block.style.top = 39 + (col + row) * 5.3 + "%";
+      if (value && row + col < 3) block.style.opacity = 0.35;
+      stage.append(block);
+    }
+  const pieces = value
+    ? [
+        ["wb", 25, 54, 25],
+        ["bq", 68, 32, 27],
+        ["wn", 41, 34, 30],
+        ["bp", 51, 65, 19],
+      ]
+    : [
+        ["bp", 22, 56, 20],
+        ["br", 66, 35, 25],
+        ["wn", 41, 34, 30],
+        ["wp", 49, 65, 19],
+      ];
+  for (const [id, x, y, w] of pieces) {
+    stage.insertAdjacentHTML("beforeend", pieceSVG(id));
+    Object.assign(stage.lastElementChild.style, {
+      left: x + "%",
+      top: y + "%",
+      width: w + "%",
+    });
+  }
+  for (const [x, y] of [
+    [76, 12],
+    [10, 66],
+    [88, 78],
+  ]) {
+    stage.insertAdjacentHTML(
+      "beforeend",
+      `<span class="star" style="left:${x}%;top:${y}%">✦</span>`,
+    );
+  }
 }
+chooseVariant(false);
+function screenPoint(s) {
+  const [x, y] = coords(s);
+  return flipped
+    ? [left + size - x - 0.5, y - bottom + 0.5]
+    : [x - left + 0.5, bottom + size - y - 0.5];
+}
+function at(row, col) {
+  return square(
+    left + (flipped ? size - 1 - col : col),
+    bottom + (flipped ? row : size - 1 - row),
+  );
+}
+function centerAt(x = 3.5, y = 4.5) {
+  left = Math.round(x - (size - 1) / 2);
+  bottom = Math.round(y - (size - 1) / 2);
+  renderBoard();
+}
+function zoom(delta) {
+  if (!infinite) return;
+  const next = availableSizes[availableSizes.indexOf(size) + delta];
+  if (!next) return;
+  left += (size - next) / 2;
+  bottom += (size - next) / 2;
+  size = next;
+  renderBoard();
+}
+$("out").onclick = () => zoom(1);
+$("in").onclick = () => zoom(-1);
+$("center").onclick = () => centerAt();
+$("last").onclick = () => {
+  const last = history[(reviewPly ?? history.length) - 1];
+  if (last) centerAt(...coords(last.to));
+  else centerAt();
+};
+$("jump").onsubmit = (e) => {
+  e.preventDefault();
+  const input = $("locationInput");
+  const xy = coords(input.value.trim().toLowerCase());
+  if (xy && xy.every((v) => Math.abs(v) < Number.MAX_SAFE_INTEGER - 100)) {
+    centerAt(...xy);
+    input.blur();
+  } else {
+    input.setCustomValidity("Enter a square like e4, aa20 or -b-6.");
+    input.reportValidity();
+  }
+};
+$("locationInput").oninput = (e) => e.target.setCustomValidity("");
+$("boardSurface").addEventListener(
+  "wheel",
+  (e) => {
+    if (!infinite) return;
+    e.preventDefault();
+    zoom(Math.sign(e.deltaY));
+  },
+  { passive: false },
+);
 function segment(label, items, selectedValue) {
   return (
     '<span class="field">' +
@@ -240,6 +343,7 @@ function connectRoom(isHost, code) {
     '<p class="intro" role="status">Connecting to the room service.</p>',
   );
   session = openRoom({
+    infinite,
     code,
     host,
     onReady() {
@@ -263,7 +367,8 @@ function connectRoom(isHost, code) {
         }
       };
     },
-    onStart() {
+    onStart(variant) {
+      chooseVariant(variant);
       waiting = false;
       begin("room", host ? "w" : "b");
     },
@@ -287,7 +392,14 @@ function connectRoom(isHost, code) {
     },
   });
 }
-$("regular").onclick = chooseMode;
+$("regular").onclick = () => {
+  chooseVariant(false);
+  chime();
+};
+$("infinite").onclick = () => {
+  chooseVariant(true);
+  chime();
+};
 $("botQuick").onclick = botSetup;
 $("roomQuick").onclick = roomSetup;
 function begin(type, color) {
@@ -295,14 +407,21 @@ function begin(type, color) {
   worker?.terminate();
   worker = null;
   awaitingCommit = false;
-  chess = new Chess();
+  chess = infinite ? new Infinite() : new Chess();
+  size = infinite ? 12 : 8;
+  left = 4 - size / 2;
+  bottom = 5 - size / 2;
+  $("camera").hidden = !infinite;
+  $("variantTitle").textContent = infinite ? "Chess Infinite" : "Chess Regular";
+  gameScreen.classList.toggle("infinite", infinite);
+  $("locationInput").value = "";
   mode = type;
   myColor = color;
   flipped = color === "b";
   history = [];
   positions = [chess.fen()];
   reviewPly = null;
-  premove = null;
+  queue = [];
   annotations.reset();
   annotations.setDrawing(false);
   chime("start");
@@ -329,6 +448,12 @@ function apply(move) {
   awaitingCommit = false;
   history.push(played);
   positions.push(chess.fen());
+  annotations.reset();
+  if (infinite && reviewPly === null && played.color !== myColor && !selected) {
+    const [x, y] = screenPoint(played.to);
+    if (x < 0 || x >= size || y < 0 || y >= size)
+      centerAt(...coords(played.to));
+  }
   // Keep an in-progress premove selection if the opponent moves first.
   if (
     played.color === myColor ||
@@ -337,7 +462,7 @@ function apply(move) {
     selected = null;
   result = finishText();
   if (result) {
-    premove = null;
+    queue = [];
     chime("finish");
   } else {
     chime(
@@ -359,36 +484,58 @@ function apply(move) {
 function think() {
   if (result || mode !== "bot" || chess.turn() === myColor) return;
   const fen = chess.fen();
-  const useFallback = () => {
-    if (!gameScreen.hidden && !result && chess.fen() === fen) {
-      const moves = chess.moves();
-      if (apply(moves[Math.floor(Math.random() * moves.length)])) tryPremove();
+  const game = chess;
+  const earliest = performance.now() + 1100 + Math.random() * 1050;
+  function answer(move) {
+    setTimeout(
+      () => {
+        if (
+          game !== chess ||
+          gameScreen.hidden ||
+          result ||
+          chess.fen() !== fen
+        )
+          return;
+        if (move && apply(move)) tryPremove();
+      },
+      Math.max(0, earliest - performance.now()),
+    );
+  }
+  function fallback() {
+    if (game !== chess || gameScreen.hidden || result) return;
+    if (infinite) {
+      for (const [from, p] of game.entries())
+        if (p.color === game.turn())
+          for (const to of game.targets(from))
+            if (game.candidate(from, to)) return answer({ from, to });
+    } else {
+      const moves = game.moves();
+      answer(moves[Math.floor(Math.random() * moves.length)]);
     }
-  };
+  }
   try {
-    worker ??= new Worker(new URL("./bot.js", import.meta.url), {
-      type: "module",
-    });
+    worker ??= new Worker(
+      new URL(infinite ? "./infinite-bot.js" : "./bot.js", import.meta.url),
+      { type: "module" },
+    );
     worker.onerror = () => {
       worker?.terminate();
       worker = null;
-      useFallback();
+      fallback();
     };
-    worker.onmessage = (e) => {
-      if (!gameScreen.hidden && !result && chess.fen() === fen && apply(e.data))
-        tryPremove();
-    };
+    worker.onmessage = (e) => answer(e.data);
     worker.postMessage({ fen, level });
   } catch {
-    useFallback();
+    fallback();
   }
 }
 function moveShape(m) {
   return (
     m &&
     typeof m === "object" &&
-    /^[a-h][1-8]$/.test(m.from) &&
-    /^[a-h][1-8]$/.test(m.to) &&
+    (infinite
+      ? coords(m.from) && coords(m.to)
+      : /^[a-h][1-8]$/.test(m.from) && /^[a-h][1-8]$/.test(m.to)) &&
     (!m.promotion || ["q", "r", "b", "n"].includes(m.promotion))
   );
 }
@@ -424,72 +571,97 @@ function submit(move) {
     }
   } else if (apply(move)) think();
 }
+function legalMove(move) {
+  if (infinite) return chess.candidate(move.from, move.to, move.promotion);
+  return chess
+    .moves({ square: move.from, verbose: true })
+    .find((m) => m.to === move.to && m.promotion === move.promotion);
+}
 function tryPremove() {
-  if (!premove || result || chess.turn() !== myColor) return;
-  const { piece, ...move } = premove;
-  premove = null;
-  const legal =
-    chess.get(move.from)?.type === piece &&
-    chess
-      .moves({ square: move.from, verbose: true })
-      .some(
-        (candidate) =>
-          candidate.to === move.to && candidate.promotion === move.promotion,
-      );
-  if (legal) submit(move);
-  else {
+  if (!queue.length || result || chess.turn() !== myColor) return;
+  const move = queue.shift();
+  if (chess.get(move.from)?.type !== move.piece || !legalMove(move)) {
+    queue = [];
+    selected = null;
     chime("cancel");
     render();
+    return;
   }
+  submit(move);
 }
 function cancelPremove() {
-  if (!premove) return;
-  premove = null;
+  if (!queue.length) return false;
+  queue = [];
   selected = null;
   chime("cancel");
   render();
+  return true;
 }
 $("cancelPremove").onclick = cancelPremove;
-
 function playOrQueue(move, piece) {
   if (result || reviewPly !== null || awaitingCommit) return;
   if (chess.turn() === myColor) {
-    if (
-      chess
-        .moves({ square: move.from, verbose: true })
-        .some(
-          (candidate) =>
-            candidate.to === move.to && candidate.promotion === move.promotion,
-        )
-    )
-      submit(move);
+    if (legalMove(move)) submit(move);
     else chime("cancel");
     return;
   }
-  premove = { ...move, piece };
+  if (queue.length === 5) {
+    chime("cancel");
+    return;
+  }
+  queue.push({ ...move, piece });
   selected = null;
   chime("queue");
   render();
 }
-// Premove candidates ignore check and allow speculative pawn captures.
-// The live rules engine validates the actual position before any move is sent.
-function destinations(from) {
-  if (chess.turn() === myColor)
-    return chess.moves({ square: from, verbose: true });
-  const position = chess.fen().split(" ");
-  position[1] = myColor;
-  position[3] = "-";
-  const candidate = new Chess(position.join(" "));
-  const moves = candidate.moves({ square: from, verbose: true, legal: false });
-  if (chess.get(from)?.type !== "p") return moves;
-  const rank = Number(from[1]) + (myColor === "w" ? 1 : -1);
-  for (const offset of [-1, 1]) {
-    const to = String.fromCharCode(from.charCodeAt(0) + offset) + rank;
-    if (/^[a-h][1-8]$/.test(to) && !chess.get(to)) {
-      moves.push({ to, promotion: rank === 1 || rank === 8 ? "q" : undefined });
+// Draw the planned line without changing the game used for legality or history.
+function projected(position) {
+  const changes = new Map();
+  for (const m of queue) {
+    changes.set(m.from, null);
+    changes.set(m.to, { type: m.promotion || m.piece, color: myColor });
+    const [x, y] = coords(m.from),
+      [a] = coords(m.to);
+    if (m.piece === "k" && Math.abs(a - x) === 2) {
+      changes.set(square(a > x ? 7 : 0, y), null);
+      changes.set(square(a > x ? 5 : 3, y), { type: "r", color: myColor });
     }
   }
-  return moves;
+  return { get: (s) => (changes.has(s) ? changes.get(s) : position.get(s)) };
+}
+function possible(from, to) {
+  const view = projected(chess),
+    p = view.get(from);
+  if (!p || p.color !== myColor || from === to) return null;
+  const [x, y] = coords(from),
+    [a, b] = coords(to),
+    dx = Math.abs(a - x),
+    dy = Math.abs(b - y);
+  const home = myColor === "w" ? 1 : 8,
+    dir = myColor === "w" ? 1 : -1;
+  const allowed = {
+    p:
+      (dx <= 1 && b - y === dir) ||
+      (dx === 0 && y === home + dir && b - y === 2 * dir),
+    r: !dx || !dy,
+    n: dx * dy === 2,
+    b: dx === dy,
+    q: !dx || !dy || dx === dy,
+    k:
+      Math.max(dx, dy) === 1 || (x === 4 && y === home && dy === 0 && dx === 2),
+  };
+  if (!allowed[p.type]) return null;
+  return {
+    from,
+    to,
+    promotion:
+      p.type === "p" && b === (myColor === "w" ? 8 : 1) ? "q" : undefined,
+  };
+}
+function candidateAt(from, to) {
+  if (chess.turn() !== myColor) return possible(from, to);
+  if (infinite) return chess.candidate(from, to);
+  return chess.moves({ square: from, verbose: true }).find((m) => m.to === to);
 }
 function selectSquare(sq) {
   if (result || awaitingCommit || reviewPly !== null) return;
@@ -500,8 +672,8 @@ function selectSquare(sq) {
   }
   if (selected) {
     const from = selected;
-    const piece = chess.get(from)?.type;
-    const move = destinations(from).find((candidate) => candidate.to === sq);
+    const piece = projected(chess).get(from)?.type;
+    const move = candidateAt(from, sq);
     if (move) {
       if (move.promotion) {
         show(
@@ -532,37 +704,57 @@ function selectSquare(sq) {
       return;
     }
   }
-  selected = chess.get(sq)?.color === myColor ? sq : null;
+  selected = projected(chess).get(sq)?.color === myColor ? sq : null;
   if (selected) chime();
   renderBoard();
 }
 function renderBoard() {
-  const position = reviewPly === null ? chess : new Chess(positions[reviewPly]);
-  const legal = new Set(
-    selected && reviewPly === null
-      ? destinations(selected).map((move) => move.to)
-      : [],
-  );
+  const position =
+    reviewPly === null
+      ? chess
+      : infinite
+        ? new Infinite(positions[reviewPly])
+        : new Chess(positions[reviewPly]);
+  const view =
+    reviewPly === null && queue.length ? projected(position) : position;
+  const legal = new Set();
+  if (selected && reviewPly === null) {
+    if (!infinite && chess.turn() === myColor) {
+      for (const m of chess.moves({ square: selected, verbose: true }))
+        legal.add(m.to);
+    } else {
+      for (let r = 0; r < size; r++)
+        for (let c = 0; c < size; c++) {
+          const to = at(r, c);
+          if (candidateAt(selected, to)) legal.add(to);
+        }
+    }
+  }
+  $("board").style.setProperty("--size", size);
+  $("arrows").setAttribute("viewBox", "0 0 " + size + " " + size);
+  $("out").disabled = size === 24;
+  $("in").disabled = size === 6;
   const last = history[(reviewPly ?? history.length) - 1],
     check = position.in_check(),
     board = $("board");
   const active = board.contains(document.activeElement)
     ? document.activeElement.dataset.square
     : null;
-  const files = flipped ? "hgfedcba" : "abcdefgh",
-    ranks = flipped ? "12345678" : "87654321";
   let html = "";
-  for (let r = 0; r < 8; r++)
-    for (let f = 0; f < 8; f++) {
-      const sq = files[f] + ranks[r],
-        p = position.get(sq),
+  for (let r = 0; r < size; r++)
+    for (let f = 0; f < size; f++) {
+      const sq = at(r, f),
+        [x, y] = coords(sq),
+        p = view.get(sq),
         desc = p ? side(p.color) + " " + names[p.type] : "empty";
       const classes = [
         "sq",
-        (r + f) % 2 ? "black" : "",
+        (x + y) % 2 ? "black" : "",
+        infinite && y === (flipped ? 1 : 8) ? "homeEdge" : "",
+        infinite && y === (flipped ? 8 : 1) ? "bottomEdge" : "",
         last && (last.from === sq || last.to === sq) ? "last" : "",
         selected === sq ? "chosen" : "",
-        reviewPly === null && (premove?.from === sq || premove?.to === sq)
+        reviewPly === null && queue.some((m) => m.from === sq || m.to === sq)
           ? "queued"
           : "",
         chess.turn() !== myColor && legal.has(sq) ? "speculative" : "",
@@ -585,8 +777,10 @@ function renderBoard() {
         (sq === selected) +
         '">' +
         (p ? pieceSVG(p.color + p.type) : "") +
-        (f === 0 ? '<span class="coord rank">' + ranks[r] + "</span>" : "") +
-        (r === 7 ? '<span class="coord file">' + files[f] + "</span>" : "") +
+        (f === 0 ? '<span class="coord rank">' + y + "</span>" : "") +
+        (r === size - 1
+          ? '<span class="coord file">' + file(x) + "</span>"
+          : "") +
         "</button>";
     }
   board.innerHTML = html;
@@ -596,15 +790,100 @@ function renderBoard() {
       .querySelector('[data-square="' + active + '"]')
       ?.focus({ preventScroll: true });
 }
+const surface = $("boardSurface");
+let gesture = null;
+surface.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || e.shiftKey || annotations.isDrawing() || gesture)
+    return;
+  const cell = e.target.closest("[data-square]");
+  if (!cell) return;
+  const from = cell.dataset.square;
+  const canMove =
+    !result &&
+    !awaitingCommit &&
+    reviewPly === null &&
+    projected(chess).get(from)?.color === myColor;
+  gesture = {
+    from,
+    x: e.clientX,
+    y: e.clientY,
+    id: e.pointerId,
+    canMove,
+    left,
+    bottom,
+    cell: cell.clientWidth,
+  };
+  surface.setPointerCapture(e.pointerId);
+});
+surface.addEventListener("pointermove", (e) => {
+  const g = gesture;
+  if (g?.id !== e.pointerId) return;
+  const dx = e.clientX - g.x,
+    dy = e.clientY - g.y;
+  if (!g.moved && Math.hypot(dx, dy) < 6) return;
+  g.moved = true;
+  if (g.canMove) {
+    if (!g.ghost) {
+      selected = g.from;
+      renderBoard();
+      const original = $("board").querySelector(
+        '[data-square="' + g.from + '"] svg',
+      );
+      if (!original) return;
+      g.ghost = original.cloneNode(true);
+      g.ghost.classList.add("dragPiece");
+      g.ghost.style.width = g.cell + "px";
+      g.ghost.style.height = g.cell + "px";
+      document.body.append(g.ghost);
+    }
+    g.ghost.style.left = e.clientX + "px";
+    g.ghost.style.top = e.clientY + "px";
+  } else if (infinite) {
+    const sign = flipped ? -1 : 1;
+    const nx = g.left - sign * Math.round(dx / g.cell),
+      ny = g.bottom + sign * Math.round(dy / g.cell);
+    if (nx !== left || ny !== bottom) {
+      left = nx;
+      bottom = ny;
+      renderBoard();
+    }
+  }
+});
+surface.addEventListener("pointerup", (e) => {
+  const g = gesture;
+  if (g?.id !== e.pointerId) return;
+  gesture = null;
+  g.ghost?.remove();
+  const to = document
+    .elementFromPoint(e.clientX, e.clientY)
+    ?.closest("[data-square]")?.dataset.square;
+  if (!g.moved) {
+    if (
+      e.pointerType === "touch" &&
+      queue.some((m) => m.to === g.from) &&
+      !selected
+    )
+      cancelPremove();
+    else selectSquare(g.from);
+  } else if (g.canMove && to && to !== g.from && selected === g.from)
+    selectSquare(to);
+});
+surface.addEventListener("lostpointercapture", (e) => {
+  if (gesture?.id === e.pointerId) {
+    gesture.ghost?.remove();
+    gesture = null;
+  }
+});
 $("board").onclick = (e) => {
-  const square = e.target.closest("[data-square]");
-  if (square) selectSquare(square.dataset.square);
+  if (e.detail === 0 && e.target.closest("[data-square]"))
+    selectSquare(e.target.closest("[data-square]").dataset.square);
 };
 function review(ply) {
   const target = Math.max(0, Math.min(history.length, ply));
   const next = target === history.length ? null : target;
   if (reviewPly === next) return;
   reviewPly = next;
+  annotations.reset();
   selected = null;
   chime("review");
   render();
@@ -681,10 +960,13 @@ function render() {
           (reviewPly % 2 ? ". " : "… ") +
           history[reviewPly - 1].san;
   $("boardSurface").classList.toggle("reviewing", reviewPly !== null);
-  $("cancelPremove").hidden = !premove || !!result;
-  if (premove)
+  $("cancelPremove").hidden = !queue.length || !!result;
+  if (queue.length)
     $("cancelPremove").textContent =
-      `Cancel premove · ${premove.from} → ${premove.to}`;
+      "Cancel premoves (" +
+      queue.length +
+      "/5) · " +
+      queue.map((m) => m.from + "→" + m.to).join(", ");
   const moveButton = (index) =>
     history[index]
       ? `<button data-ply="${index + 1}" aria-current="${index + 1 === viewed}">${history[index].san}</button>`

@@ -10,7 +10,7 @@
       content="Play classic chess against a bot or open a private room for a friend."
     />
     <link rel="icon" href="assets/mark.svg" />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=2" />
   </head>
   <body>
     <header class="top">
@@ -32,70 +32,66 @@
     </header>
     <main class="wrap">
       <section id="lobby">
-        <div class="hero">
-          <div class="heroGrid" aria-hidden="true"></div>
-          <div class="heroArt" aria-hidden="true">
-            <div class="orbit"></div>
-            <img src="assets/knight.webp" alt="" />
+        <div class="studio">
+          <div class="poster">
+            <div class="glow"></div>
+            <div class="constellation"></div>
+            <h1>CHESS<br /><span>MODDED</span></h1>
+            <div id="stage" aria-hidden="true"></div>
           </div>
-          <div class="heroCopy">
-            <div class="kicker"><b></b> THE GAME ROOM</div>
-            <h1>CHESS<br /><em>MODDED</em><i>.</i></h1>
-            <p>
-              The classic board, with room to experiment.<br />Challenge a bot
-              or bring a friend.
-            </p>
-            <div class="actions">
+          <div class="chooser">
+            <h2>Choose your game</h2>
+            <div class="modes">
+              <button id="regular" aria-pressed="true">
+                <i data-icon="rook"></i
+                ><span>Chess Regular<small>Classic 8 × 8 board</small></span
+                ><b></b>
+              </button>
+              <button id="infinite" aria-pressed="false">
+                <i data-icon="infinity"></i
+                ><span
+                  >Chess Infinite<small>Explore beyond the edges</small></span
+                ><b></b>
+              </button>
+              <button disabled>
+                <i data-icon="workshop"></i
+                ><span>Chess Workshop<small>Make your own pieces</small></span
+                ><em>Coming soon</em>
+              </button>
+            </div>
+            <div class="opponents">
               <button class="primary" id="botQuick">
-                <i data-icon="bot"></i>Play vs bot</button
-              ><button class="ghost" id="roomQuick">
+                <i data-icon="bot"></i>Play vs bot
+              </button>
+              <button class="secondary" id="roomQuick">
                 <i data-icon="users"></i>Play a friend
               </button>
             </div>
           </div>
-          <span class="registration reg1" aria-hidden="true">+</span
-          ><span class="registration reg2" aria-hidden="true">+</span>
         </div>
-        <section class="modeSection" aria-labelledby="modesTitle">
-          <div class="sectionTitle">
-            <h2 id="modesTitle">Game modes<span>.</span></h2>
-            <span class="count">01 / 03 PLAYABLE</span>
-          </div>
-          <div class="cards">
-            <button class="card ready" id="regular">
-              <span class="cardTop"
-                ><span class="tile coral"><i data-icon="rook"></i></span
-                ><span class="tag live"><b></b>Playable</span></span
-              ><strong>Chess Regular</strong
-              ><span class="desc">Classic rules on the 8×8 board.</span
-              ><span class="cardArrow" aria-hidden="true">↗︎</span>
-            </button>
-            <article class="card">
-              <div class="cardTop">
-                <span class="tile lilac"><i data-icon="infinity"></i></span
-                ><span class="tag"><i data-icon="lock"></i>Coming soon</span>
-              </div>
-              <h3>Chess Infinite</h3>
-              <p class="desc">A board that extends in every direction.</p>
-            </article>
-            <article class="card">
-              <div class="cardTop">
-                <span class="tile sage"><i data-icon="workshop"></i></span
-                ><span class="tag"><i data-icon="lock"></i>Coming soon</span>
-              </div>
-              <h3>Chess Workshop</h3>
-              <p class="desc">Build pieces with moves of your own.</p>
-            </article>
-          </div>
-        </section>
       </section>
       <section id="game" hidden>
         <div class="gameTitle">
           <button id="leave" class="textBtn">← Game room</button>
-          <h1>Chess Regular<span>.</span></h1>
+          <h1 id="variantTitle">Chess Regular</h1>
         </div>
         <div class="gameLayout">
           <div class="boardWrap">
+            <div id="camera" hidden>
+              <button id="out" aria-label="Zoom out">−</button
+              ><button id="in" aria-label="Zoom in">+</button>
+              <button id="center">Center</button
+              ><button id="last">Last move</button>
+              <form id="jump">
+                <input
+                  id="locationInput"
+                  aria-label="Jump to square"
+                  placeholder="e4"
+                  maxlength="30"
+                  required
+                /><button>Go</button>
+              </form>
+            </div>
             <div class="player" id="farPlayer"></div>
             <div class="boardSurface" id="boardSurface">
               <div id="board" aria-label="Chessboard"></div>
@@ -153,7 +149,7 @@
     </main>
     <footer class="wrap">
       <span class="checker" aria-hidden="true"></span><span>Chess Modded</span
-      ><span class="footRight">v1.1</span
+      ><span class="footRight">v2.0</span
       ><a
         href="https://github.com/KevinKevinsonBooyah/Chess-Modded"
         target="_blank"
@@ -165,6 +161,6 @@
       <div id="modal"></div>
       <button id="close" class="close" aria-label="Close dialog">×</button>
     </dialog>
-    <script src="app.js" type="module"></script>
+    <script src="app.js?v=2" type="module"></script>
   </body>
 </html>

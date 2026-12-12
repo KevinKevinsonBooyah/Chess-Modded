@@ -22,6 +22,7 @@ export function openRoom({
   host,
   onReady,
   onStart,
+  infinite,
   onMessage,
   onFailure,
 }) {
@@ -117,12 +118,12 @@ export function openRoom({
         onMessage(packet.game);
     }
   }
-  function start(secret) {
+  function start(secret, variant) {
     if (life.signal.aborted || closing) return;
     match = root + "match/" + secret;
     started = true;
     lastSent = lastReceived = Date.now();
-    onStart();
+    onStart(variant);
     listen();
     heartbeat = setInterval(() => {
       if (Date.now() - lastReceived > maxSilence)
@@ -173,8 +174,8 @@ export function openRoom({
       }
       const secret = token();
       try {
-        await transfer(reply, { match: secret }, 22000);
-        start(secret);
+        await transfer(reply, { match: secret, infinite }, 22000);
+        start(secret, infinite);
       } catch {
         /* A guest who cancels before accepting leaves the room open. */
       }
@@ -187,7 +188,7 @@ export function openRoom({
       const reply = await transfer(root + "reply/" + guest, undefined, 22000);
       if (reply?.full) return fail("This room already has two players.");
       if (!validToken(reply?.match)) throw new Error("Invalid invitation");
-      start(reply.match);
+      start(reply.match, reply.infinite === true);
     } catch {
       fail(
         "Could not reach this room. Check the code and keep the host’s tab open.",

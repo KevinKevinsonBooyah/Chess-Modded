@@ -1,70 +1,79 @@
-// Each voice is [start frequency, end frequency, duration, delay, volume, waveform].
-const effects = {
-  select: [[520, 420, 0.046, 0, 0.035]],
-  move: [
-    [330, 145, 0.085, 0, 0.13],
-    [1200, 630, 0.033, 0, 0.048],
-  ],
-  opponent: [
-    [250, 110, 0.092, 0, 0.12],
-    [850, 390, 0.032, 0, 0.042],
-  ],
+// A short burst excites the wood's resonances. The body rings longer than the attack.
+let audio;
+const patterns = {
+  select: [[0, 1.5, 0.11]],
+  review: [[0, 1.18, 0.32]],
+  queue: [[0, 1.3, 0.33]],
+  cancel: [[0, 0.86, 0.24]],
+  move: [[0, 1, 0.85]],
+  opponent: [[0, 0.91, 0.84]],
   capture: [
-    [440, 105, 0.13, 0, 0.13],
-    [190, 65, 0.125, 0.024, 0.1, "sine"],
+    [0, 1.24, 0.53],
+    [0.045, 0.83, 1],
   ],
   castle: [
-    [310, 155, 0.08, 0, 0.11],
-    [440, 190, 0.092, 0.063, 0.1],
-  ],
-  check: [
-    [494, 494, 0.13, 0.055, 0.075, "sine"],
-    [622, 622, 0.15, 0.15, 0.065, "sine"],
+    [0, 1, 0.78],
+    [0.11, 0.83, 0.9],
   ],
   promotion: [
-    [392, 392, 0.12, 0, 0.075, "sine"],
-    [523, 523, 0.12, 0.069, 0.08, "sine"],
-    [784, 784, 0.19, 0.137, 0.09, "sine"],
+    [0, 0.9, 0.85],
+    [0.085, 1.4, 0.52],
   ],
   start: [
-    [330, 330, 0.14, 0, 0.07, "sine"],
-    [440, 440, 0.15, 0.075, 0.075, "sine"],
-    [554, 554, 0.19, 0.15, 0.077, "sine"],
+    [0, 0.82, 0.52],
+    [0.1, 1.06, 0.65],
   ],
   finish: [
-    [440, 440, 0.22, 0, 0.08, "sine"],
-    [349, 349, 0.22, 0.085, 0.08, "sine"],
-    [262, 262, 0.31, 0.17, 0.095, "sine"],
+    [0, 0.89, 0.8],
+    [0.16, 0.69, 0.64],
   ],
-  queue: [[659, 493, 0.085, 0, 0.078, "sine"]],
-  cancel: [[270, 190, 0.075, 0, 0.055, "sine"]],
-  review: [[440, 365, 0.043, 0, 0.045, "sine"]],
+  check: [
+    [0.07, 1.6, 0.46],
+    [0.12, 1.85, 0.32],
+  ],
 };
-let audio;
-export function playEffect(name) {
-  try {
-    audio ??= new AudioContext();
-    audio.resume().catch(() => {});
-    for (const [
-      from,
-      to,
-      duration,
-      delay,
-      volume,
-      wave = "triangle",
-    ] of effects[name]) {
-      const tone = audio.createOscillator(),
-        gain = audio.createGain();
-      const time = audio.currentTime + delay;
-      tone.type = wave;
-      tone.frequency.setValueAtTime(from, time);
-      tone.frequency.exponentialRampToValueAtTime(to, time + duration);
-      gain.gain.setValueAtTime(0.001, time);
-      gain.gain.exponentialRampToValueAtTime(volume, time + 0.007);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
-      tone.connect(gain).connect(audio.destination);
-      tone.start(time);
-      tone.stop(time + duration);
+function knock(delay, pitch, volume) {
+  const rate = audio.sampleRate;
+  const sample = audio.createBuffer(1, Math.floor(rate * 0.24), rate);
+  const wave = sample.getChannelData(0);
+  pitch *= 0.96 + 0.08 * Math.random();
+  const modes = [
+    [178, 0.048, 0.28],
+    [343, 0.031, 0.24],
+    [592, 0.022, 0.16],
+    [917, 0.016, 0.135],
+    [1460, 0.01, 0.115],
+    [2810, 0.005, 0.06],
+  ];
+  for (const [hz, decay, weight] of modes) {
+    const step = (2 * Math.PI * hz * pitch) / rate;
+    const fade = Math.exp(-1 / (rate * decay));
+    let amplitude = weight;
+    for (let i = 0; i < wave.length; i++) {
+      wave[i] += Math.sin(i * step) * amplitude;
+      amplitude *= fade;
     }
-  } catch {}
+  }
+  let last = 0;
+  for (let i = 0; i < wave.length; i++) {
+    const t = i / rate;
+    const noise = Math.random() - 0.5;
+    last = 0.6 * last + 0.4 * noise;
+    wave[i] =
+      volume *
+      Math.min(1, t * 3000) *
+      (wave[i] +
+        last * (0.84 * Math.exp(-t / 0.004) + 0.09 * Math.exp(-t / 0.03)));
+    if (t > 0.018) wave[i] += 0.095 * wave[i - Math.floor(0.018 * rate)];
+  }
+  const source = audio.createBufferSource();
+  source.buffer = sample;
+  source.connect(audio.destination);
+  source.start(audio.currentTime + delay);
+}
+export function playEffect(name) {
+  if (!window.AudioContext) return;
+  audio ??= new AudioContext();
+  if (audio.state === "suspended") audio.resume().catch(() => {});
+  for (const hit of patterns[name] || patterns.move) knock(...hit);
 }

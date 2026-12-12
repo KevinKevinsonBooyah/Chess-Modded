@@ -1,5 +1,12 @@
-export function boardAnnotations(surface, overlay, clear, toggle, flipped) {
-  const arrows = new Map();
+export function boardAnnotations(
+  surface,
+  overlay,
+  clear,
+  toggle,
+  point,
+  cancel,
+) {
+  const marks = new Map();
   let drag = null;
   const isDrawing = () => toggle.getAttribute("aria-pressed") === "true";
   function setDrawing(enabled) {
@@ -7,92 +14,103 @@ export function boardAnnotations(surface, overlay, clear, toggle, flipped) {
     surface.classList.toggle("drawing", enabled);
   }
   toggle.onclick = () => setDrawing(!isDrawing());
-  const point = (sq) => {
-    const x = sq.charCodeAt(0) - 97,
-      y = Number(sq[1]) - 1;
-    return flipped() ? [7.5 - x, 0.5 + y] : [0.5 + x, 7.5 - y];
-  };
-  function draw() {
-    const shapes = [...arrows.values(), ...(drag?.to ? [drag] : [])];
-    overlay.innerHTML =
-      '<defs><marker id="arrow-tip" markerWidth="4" markerHeight="4" refX="3" refY="2" orient="auto"><path d="M0 0 4 2 0 4Z" fill="context-stroke"/></marker></defs>' +
-      shapes
-        .map(({ from, to }) => {
-          const [x, y] = point(from),
-            [tx, ty] = point(to);
-          if (from === to)
-            return '<circle cx="' + x + '" cy="' + y + '" r=".36"/>';
-          const length = Math.hypot(tx - x, ty - y);
-          const ex = tx - (0.14 * (tx - x)) / length,
-            ey = ty - (0.14 * (ty - y)) / length;
-          return (
-            '<path d="M' +
-            x +
-            " " +
-            y +
-            "L" +
-            ex +
-            " " +
-            ey +
-            '" marker-end="url(#arrow-tip)"/>'
-          );
-        })
-        .join("");
-    clear.disabled = !arrows.size;
+  function shape({ from, to, ctrl, alt, shift }) {
+    const single = from === to;
+    const color = alt
+      ? "#4695ef"
+      : shift
+        ? "#62be52"
+        : ctrl
+          ? single
+            ? "#f9d14d"
+            : "#f34e47"
+          : single
+            ? "#fa5252"
+            : "#ffa330";
+    const [x, y] = point(from),
+      [a, b] = point(to);
+    if (single)
+      return `<rect x="${x - 0.5}" y="${y - 0.5}" width="1" height="1" fill="${color}" opacity=".62"/>`;
+    const dx = a - x,
+      dy = b - y;
+    const knight = Math.abs(dx * dy) === 2;
+    const bendX = knight && Math.abs(dx) === 2 ? a : x;
+    const bendY = knight && Math.abs(dy) === 2 ? b : y;
+    const angle = Math.atan2(b - bendY, a - bendX);
+    const endX = a - 0.29 * Math.cos(angle),
+      endY = b - 0.29 * Math.sin(angle);
+    return `<g opacity=".86"><path d="M${x} ${y} L${bendX} ${bendY} L${endX} ${endY}" stroke="${color}" stroke-width=".19" stroke-linejoin="round"/><path transform="translate(${a} ${b}) rotate(${(angle * 180) / Math.PI})" d="M.14 0L-.36 -.30V.30Z" fill="${color}"/></g>`;
   }
-  const squareAt = (event) =>
-    document
-      .elementFromPoint(event.clientX, event.clientY)
-      ?.closest("[data-square]")?.dataset.square;
-  surface.addEventListener("contextmenu", (event) => event.preventDefault());
-  surface.addEventListener("pointerdown", (event) => {
-    if (
-      event.button !== 2 &&
-      !(event.button === 0 && (event.shiftKey || isDrawing()))
-    )
+  function draw() {
+    overlay.innerHTML = [...marks.values(), ...(drag?.to ? [drag] : [])]
+      .map(shape)
+      .join("");
+    clear.disabled = !marks.size;
+  }
+  function reset() {
+    marks.clear();
+    drag = null;
+    draw();
+  }
+  const hit = (e) =>
+    document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-square]")
+      ?.dataset.square;
+  surface.oncontextmenu = (e) => e.preventDefault();
+  surface.addEventListener("pointerdown", (e) => {
+    if (e.button !== 2 && !(e.button === 0 && (isDrawing() || e.shiftKey))) {
+      if (e.button === 0) reset();
       return;
-    const from = squareAt(event);
+    }
+    const from = hit(e);
     if (!from) return;
-    event.preventDefault();
-    drag = { from, to: from, id: event.pointerId };
-    surface.setPointerCapture(event.pointerId);
+    e.preventDefault();
+    if (e.button === 2 && cancel()) return;
+    drag = {
+      from,
+      to: from,
+      id: e.pointerId,
+      ctrl: e.ctrlKey,
+      shift: e.shiftKey,
+      alt: e.altKey,
+    };
+    surface.setPointerCapture(e.pointerId);
     draw();
   });
-  surface.addEventListener("pointermove", (event) => {
-    if (drag?.id !== event.pointerId) return;
-    drag.to = squareAt(event);
-    draw();
+  surface.addEventListener("pointermove", (e) => {
+    if (drag?.id === e.pointerId) {
+      drag.to = hit(e);
+      draw();
+    }
   });
-  surface.addEventListener("pointerup", (event) => {
-    if (drag?.id !== event.pointerId) return;
-    const to = squareAt(event);
-    if (to) {
-      const { from } = drag,
-        key = from + to;
-      if (arrows.has(key)) arrows.delete(key);
-      else arrows.set(key, { from, to });
+  surface.addEventListener("pointerup", (e) => {
+    if (drag?.id !== e.pointerId) return;
+    drag.to = hit(e);
+    if (drag.to) {
+      const key = drag.from + ":" + drag.to;
+      const old = marks.get(key);
+      if (
+        old &&
+        old.ctrl === drag.ctrl &&
+        old.shift === drag.shift &&
+        old.alt === drag.alt
+      )
+        marks.delete(key);
+      else marks.set(key, drag);
     }
     drag = null;
     draw();
   });
   surface.addEventListener("lostpointercapture", () => {
-    if (drag) {
-      drag = null;
-      draw();
-    }
+    drag = null;
+    draw();
   });
   surface.addEventListener(
     "click",
-    (event) => {
-      if (event.shiftKey || isDrawing()) event.stopPropagation();
+    (e) => {
+      if (isDrawing() || e.shiftKey) e.stopPropagation();
     },
     true,
   );
-  function reset() {
-    arrows.clear();
-    drag = null;
-    draw();
-  }
   clear.onclick = reset;
-  return { draw, reset, setDrawing };
+  return { draw, reset, setDrawing, isDrawing };
 }
